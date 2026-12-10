@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>ونسة احلام</title>
+  <meta name="description" content="ونسة احلام — دردشة دافئة مع أصحابك · Le chat chaleureux entre amis" />
+  <meta name="theme-color" content="#c8553d" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="icon" href="/icons/icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="/icons/icon-192.png" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="ونسة احلام" />
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <!-- ===== Auth ===== -->
+  <main id="auth" class="view auth" hidden>
+    <div class="auth-top">
+      <button class="chip" id="authLang" type="button"></button>
+      <button class="icon-btn" id="authTheme" type="button" aria-label="theme">◐</button>
+    </div>
+    <div class="auth-card">
+      <img src="/icons/icon.svg" alt="" class="logo" width="88" height="88" />
+      <h1 data-i18n="appName"></h1>
+      <p class="muted" data-i18n="tagline"></p>
+      <div class="tabs" role="tablist">
+        <button type="button" class="tab active" data-tab="login" data-i18n="login"></button>
+        <button type="button" class="tab" data-tab="signup" data-i18n="signup"></button>
+      </div>
+      <form id="authForm" novalidate>
+        <label class="field"><span data-i18n="email"></span>
+          <input name="email" type="email" autocomplete="email" required inputmode="email" dir="ltr" /></label>
+        <label class="field signup-only" hidden><span data-i18n="pseudo"></span>
+          <input name="pseudo" type="text" autocomplete="nickname" maxlength="24" /></label>
+        <label class="field"><span data-i18n="password"></span>
+          <input name="password" type="password" autocomplete="current-password" required minlength="8" dir="ltr" /></label>
+        <p class="error" id="authError" role="alert"></p>
+        <button class="btn primary wide" id="authSubmit" type="submit"></button>
+        <p class="small muted signup-only" hidden data-i18n="accept"></p>
+      </form>
+      <p class="links"><a href="/privacy" data-i18n="privacy"></a> · <a href="/terms" data-i18n="terms"></a></p>
+    </div>
+  </main>
+
+  <!-- ===== Main ===== -->
+  <div id="main" class="view main" hidden>
+    <aside id="sidebar" class="sidebar">
+      <header class="side-head">
+        <button class="avatar-btn" id="meBtn" type="button" aria-label="profile"></button>
+        <div class="side-title"><strong data-i18n="appName"></strong><span class="badge admin-only" hidden data-i18n="admin"></span></div>
+        <button class="icon-btn admin-only" id="adminBtn" type="button" hidden aria-label="admin">🛡</button>
+        <button class="icon-btn" id="themeBtn" type="button" aria-label="theme">◐</button>
+        <button class="chip" id="langBtn" type="button"></button>
+      </header>
+      <div class="tabs side-tabs">
+        <button type="button" class="tab active" data-list="rooms"><span data-i18n="rooms"></span> <span class="count" id="roomsUnread" hidden></span></button>
+        <button type="button" class="tab" data-list="dms"><span data-i18n="dms"></span> <span class="count" id="dmsUnread" hidden></span></button>
+      </div>
+      <ul id="convList" class="conv-list"></ul>
+      <button class="fab" id="fab" type="button" aria-label="new">＋</button>
+    </aside>
+
+    <section id="chat" class="chat">
+      <div class="empty-chat" id="emptyChat"><img src="/icons/icon.svg" alt="" width="96" height="96" /><p data-i18n="pickConv"></p></div>
+      <header class="chat-head" id="chatHead" hidden>
+        <button class="icon-btn back" id="backBtn" type="button" aria-label="back">‹</button>
+        <div class="chat-avatar" id="chatAvatar"></div>
+        <div class="chat-meta"><strong id="chatTitle"></strong><span id="chatSub" class="muted small"></span></div>
+        <button class="icon-btn" id="chatMenuBtn" type="button" aria-label="menu" hidden>⋮</button>
+      </header>
+      <div class="messages" id="messages" aria-live="polite"></div>
+      <form class="composer" id="composer" hidden>
+        <input type="file" id="fileInput" accept="image/*" hidden />
+        <button class="icon-btn attach" id="attachBtn" type="button" aria-label="photo">📷</button>
+        <textarea id="msgInput" rows="1" maxlength="2000"></textarea>
+        <button class="send" id="sendBtn" type="submit" aria-label="send">➤</button>
+      </form>
+      <p class="cannot muted small" id="cannotPost" hidden data-i18n="cannotPost"></p>
+    </section>
+  </div>
+
+  <!-- ===== Dialogs ===== -->
+  <dialog id="dlgNew" class="sheet">
+    <div class="tabs"><button type="button" class="tab active" data-new="room" data-i18n="newRoom"></button><button type="button" class="tab" data-new="dm" data-i18n="newDm"></button></div>
+    <form id="newRoomForm" class="pane">
+      <label class="field"><span data-i18n="roomName"></span><input name="name" maxlength="40" required /></label>
+      <p class="error" id="newRoomError"></p>
+      <div class="row end"><button type="button" class="btn ghost" data-close data-i18n="cancel"></button><button class="btn primary" type="submit" data-i18n="create"></button></div>
+    </form>
+    <div id="newDmPane" class="pane" hidden>
+      <input id="userSearch" class="search" type="search" />
+      <ul id="userResults" class="user-list"></ul>
+      <div class="row end"><button type="button" class="btn ghost" data-close data-i18n="close"></button></div>
+    </div>
+  </dialog>
+
+  <dialog id="dlgProfile" class="sheet">
+    <h2 data-i18n="profile"></h2>
+    <div class="profile-avatar"><div id="profAvatar" class="avatar xl"></div>
+      <input type="file" id="avatarInput" accept="image/*" hidden />
+      <button class="btn ghost" id="avatarBtn" type="button" data-i18n="changePhoto"></button></div>
+    <label class="field"><span data-i18n="pseudo"></span><input id="profPseudo" maxlength="24" /></label>
+    <p class="muted small" id="profEmail" dir="ltr"></p>
+    <p class="error" id="profError"></p>
+    <h3 class="small" data-i18n="blockedList"></h3>
+    <ul id="blockedList" class="user-list compact"></ul>
+    <div class="row end"><button class="btn ghost" type="button" data-close data-i18n="close"></button><button class="btn primary" id="profSave" type="button" data-i18n="save"></button></div>
+    <hr />
+    <div class="row between"><button class="btn ghost" id="logoutBtn" type="button" data-i18n="logout"></button><button class="btn danger-ghost" id="deleteAccBtn" type="button" data-i18n="deleteAccount"></button></div>
+    <p class="links small"><a href="/privacy" data-i18n="privacy"></a> · <a href="/terms" data-i18n="terms"></a></p>
+  </dialog>
+
+  <dialog id="dlgActions" class="sheet">
+    <div id="actionsHead" class="actions-head"></div>
+    <div id="actionsList" class="actions"></div>
+    <div class="row end"><button class="btn ghost" type="button" data-close data-i18n="cancel"></button></div>
+  </dialog>
+
+  <dialog id="dlgAdmin" class="sheet">
+    <h2 data-i18n="adminPanel"></h2>
+    <h3 class="small" data-i18n="reports"></h3>
+    <ul id="reportList" class="report-list"></ul>
+    <div class="row end"><button class="btn ghost" type="button" data-close data-i18n="close"></button></div>
+  </dialog>
+
+  <dialog id="dlgImage" class="viewer"><img id="viewerImg" alt="" /></dialog>
+
+  <div id="toast" class="toast" role="status" hidden></div>
+  <div id="banner" class="banner" hidden></div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="/i18n.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>
