@@ -1,0 +1,84 @@
+-- ونسة احلام — everything lives in its own schema "wanasa".
+-- Owned by the dedicated role wanasa_app; nothing outside this schema is touched.
+-- The schema itself is created once by an admin (see NOTES.md); the app role owns it.
+
+CREATE TABLE IF NOT EXISTS wanasa.media (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id bigint,
+  mime text NOT NULL,
+  size integer NOT NULL,
+  data bytea NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS wanasa.users (
+  id bigserial PRIMARY KEY,
+  email text NOT NULL UNIQUE,
+  pass_hash text NOT NULL,
+  pseudo text NOT NULL,
+  avatar_id uuid REFERENCES wanasa.media(id) ON DELETE SET NULL,
+  role text NOT NULL DEFAULT 'user' CHECK (role IN ('user','admin')),
+  banned boolean NOT NULL DEFAULT false,
+  lang text NOT NULL DEFAULT 'ar',
+  created_at timestamptz NOT NULL DEFAULT now(),
+  last_seen timestamptz NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS users_pseudo_lower ON wanasa.users (lower(pseudo));
+
+CREATE TABLE IF NOT EXISTS wanasa.rooms (
+  id bigserial PRIMARY KEY,
+  name text NOT NULL,
+  slug text NOT NULL UNIQUE,
+  is_dm boolean NOT NULL DEFAULT false,
+  created_by bigint REFERENCES wanasa.users(id) ON DELETE SET NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS wanasa.room_members (
+  room_id bigint NOT NULL REFERENCES wanasa.rooms(id) ON DELETE CASCADE,
+  user_id bigint NOT NULL REFERENCES wanasa.users(id) ON DELETE CASCADE,
+  last_read_id bigint NOT NULL DEFAULT 0,
+  PRIMARY KEY (room_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS room_members_user ON wanasa.room_members (user_id);
+
+CREATE TABLE IF NOT EXISTS wanasa.messages (
+  id bigserial PRIMARY KEY,
+  room_id bigint NOT NULL REFERENCES wanasa.rooms(id) ON DELETE CASCADE,
+  user_id bigint REFERENCES wanasa.users(id) ON DELETE CASCADE,
+  body text NOT NULL DEFAULT '',
+  media_id uuid REFERENCES wanasa.media(id) ON DELETE SET NULL,
+  deleted boolean NOT NULL DEFAULT false,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS messages_room_id ON wanasa.messages (room_id, id DESC);
+
+CREATE TABLE IF NOT EXISTS wanasa.blocks (
+  blocker_id bigint NOT NULL REFERENCES wanasa.users(id) ON DELETE CASCADE,
+  blocked_id bigint NOT NULL REFERENCES wanasa.users(id) ON DELETE CASCADE,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (blocker_id, blocked_id)
+);
+
+CREATE TABLE IF NOT EXISTS wanasa.reports (
+  id bigserial PRIMARY KEY,
+  reporter_id bigint REFERENCES wanasa.users(id) ON DELETE SET NULL,
+  target_user_id bigint REFERENCES wanasa.users(id) ON DELETE CASCADE,
+  message_id bigint REFERENCES wanasa.messages(id) ON DELETE SET NULL,
+  reason text NOT NULL DEFAULT '',
+  resolved boolean NOT NULL DEFAULT false,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+-- Defense in depth: RLS on, no policies => API roles (anon/authenticated) can never read these
+-- tables even if the schema were exposed. The owner role used by the server bypasses RLS.
+ALTER TABLE wanasa.media ENABLE ROW LEVEL SECURITY;
+ALTER TABLE wanasa.users ENABLE ROW LEVEL SECURITY;
+ALTER TABLE wanasa.rooms ENABLE ROW LEVEL SECURITY;
+ALTER TABLE wanasa.room_members ENABLE ROW LEVEL SECURITY;
+ALTER TABLE wanasa.messages ENABLE ROW LEVEL SECURITY;
+ALTER TABLE wanasa.blocks ENABLE ROW LEVEL SECURITY;
+ALTER TABLE wanasa.reports ENABLE ROW LEVEL SECURITY;
+
+INSERT INTO wanasa.rooms (name, slug, is_dm) VALUES ('Général', 'general', false)
+ON CONFLICT (slug) DO NOTHING;
