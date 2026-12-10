@@ -1,0 +1,26 @@
+{
+  "name": "wanasa-ahlam",
+  "version": "1.0.0",
+  "description": "ونسة احلام — application de discussion en ligne (Node.js, Express, Socket.io)",
+  "main": "server.js",
+  "private": true,
+  "scripts": {
+    "build": "node scripts/build-icons.js",
+    "start": "node server.js",
+    "test": "vitest run"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "bcryptjs": "^2.4.3",
+    "express": "^4.21.2",
+    "jsonwebtoken": "^9.0.2",
+    "pg": "^8.13.1",
+    "socket.io": "^4.8.1"
+  },
+  "devDependencies": {
+    "socket.io-client": "^4.8.1",
+    "vitest": "^2.1.8"
+  }
+}
