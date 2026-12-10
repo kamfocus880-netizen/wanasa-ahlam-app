@@ -162,5 +162,7 @@ d('server (integration)', () => {
   it('account deletion', async () => {
     expect((await call('DELETE', '/api/me', null, 'a')).status).toBe(200);
     expect((await call('GET', '/api/me', null, 'a')).status).toBe(401);
+    const dms = await pool.query("select count(*)::int n from wanasa.rooms where is_dm");
+    expect(dms.rows[0].n).toBe(0);
   });
 });

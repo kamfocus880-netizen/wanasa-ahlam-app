@@ -199,6 +199,8 @@ function createApp({ pool, jwtSecret, log = console, publicDir = path.join(__dir
   // Account deletion (privacy): removes the user, their messages and their media.
   app.delete('/api/me', auth, wrap(async (req, res) => {
     const uid = req.user.id;
+    // Private conversations go too (both sides), then the user's photos and the account.
+    await q('delete from wanasa.rooms where is_dm and id in (select room_id from wanasa.room_members where user_id=$1)', [uid]);
     await q('delete from wanasa.media where user_id=$1', [uid]);
     await q('delete from wanasa.users where id=$1', [uid]);
     io.in(`u:${uid}`).disconnectSockets(true);
