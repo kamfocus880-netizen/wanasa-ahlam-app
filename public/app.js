@@ -38,6 +38,7 @@
     $('#userSearch').placeholder = t('searchUsers');
     $('#authSubmit').textContent = S.authMode === 'login' ? t('go_login') : t('go_signup');
     if (S.me) { renderList(); renderHeader(); renderMessages(false); }
+    document.dispatchEvent(new CustomEvent('watine:lang'));
   }
   function setLang(l) {
     S.lang = l;
@@ -47,7 +48,7 @@
   }
   function applyTheme() {
     document.documentElement.dataset.theme = S.theme;
-    $('meta[name="theme-color"]').content = S.theme === 'dark' ? '#17120f' : '#c8553d';
+    $('meta[name="theme-color"]').content = S.theme === 'dark' ? '#1a1029' : '#a855f7';
   }
   const toggleTheme = () => { S.theme = S.theme === 'dark' ? 'light' : 'dark'; localStorage.setItem('wa_theme', S.theme); applyTheme(); };
 
@@ -156,7 +157,7 @@
     $$('dialog[open]').forEach((d) => d.close());
     showAuth();
   }
-  function showAuth() { $('#main').hidden = true; $('#auth').hidden = false; setAuthMode(S.authMode); }
+  function showAuth() { $('#main').hidden = true; $('#auth').hidden = false; setAuthMode(S.authMode); document.dispatchEvent(new CustomEvent('watine:logout')); }
 
   // ---------- main ----------
   async function enter(user) {
@@ -164,6 +165,7 @@
     if (user.lang && !localStorage.getItem('wa_lang')) { S.lang = user.lang; }
     $('#auth').hidden = true;
     $('#main').hidden = false;
+    document.dispatchEvent(new CustomEvent('watine:enter', { detail: user }));
     $$('.admin-only').forEach((n) => (n.hidden = user.role !== 'admin'));
     renderMe();
     applyLang();
@@ -453,6 +455,7 @@
     if (S.socket) S.socket.disconnect();
     const s = io({ auth: { token: S.token }, transports: ['websocket', 'polling'] });
     S.socket = s;
+    document.dispatchEvent(new CustomEvent('watine:socket', { detail: s }));
     s.on('connect_error', (e) => { if (e.message === 'unauthorized' || e.message === 'banned') { toast(errText(e.message === 'banned' ? 'banned' : 'network')); logout(); } });
     s.on('connect', () => { hideBanner(); if (S.current) openRoom(S.current); loadRooms().catch(() => {}); });
     s.on('presence:list', (ids) => { S.online = new Set(ids); renderList(); renderHeader(); });
@@ -492,7 +495,7 @@
     s.on('room:new', (r) => { if (!S.rooms.some((x) => x.id === r.id)) { S.rooms.push(r); renderList(); } });
     s.on('room:deleted', ({ id }) => { S.rooms = S.rooms.filter((r) => r.id !== id); if (S.current && S.current.id === id) closeRoom(); renderList(); });
     s.on('user:update', (u) => {
-      if (u.id === S.me.id) { Object.assign(S.me, u); renderMe(); }
+      if (u.id === S.me.id) { Object.assign(S.me, u); renderMe(); document.dispatchEvent(new CustomEvent('watine:me')); }
       S.messages.forEach((m) => { if (m.user.id === u.id) Object.assign(m.user, { pseudo: u.pseudo, avatar: u.avatar }); });
       S.rooms.forEach((r) => { if (r.other && r.other.id === u.id) { r.other = { ...r.other, ...u }; r.name = u.pseudo; } });
       renderList(); renderMessages(false); renderHeader();
@@ -627,6 +630,8 @@
     document.addEventListener('visibilitychange', markRead);
     $('#messages').addEventListener('scroll', (e) => { if (e.target.scrollTop < 40 && S.hasMore && !S.loadingOlder) { S.loadingOlder = true; loadOlder().finally(() => (S.loadingOlder = false)); } });
   }
+
+  window.WA = { get S() { return S; }, api, t, toast, el, avatar, errText, compressImage, openProfile: () => openProfile().catch(() => {}), setLang, toggleTheme, startDm, logout };
 
   async function boot() {
     applyTheme();

@@ -1,5 +1,5 @@
 'use strict';
-// Pure, testable rules for ونسة احلام (no I/O here).
+// Pure, testable rules for Watine (no I/O here).
 
 const ADMIN_EMAILS = ['kamfocus880@gmail.com'];
 const LIMITS = {

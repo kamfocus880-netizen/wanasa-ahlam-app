@@ -1,8 +1,10 @@
 'use strict';
 window.I18N = {
   ar: {
-    appName: 'ونسة احلام',
-    tagline: 'دردشة دافئة مع أصحابك',
+    appName: 'واتين · Watine',
+    tagline: 'بث مباشر، ألعاب، هدايا ولحظات جميلة مع أصحابك',
+    liedetector: 'كاشف الكذب',
+    liedetectorSub: 'Détecteur de mensonge · جرّبه الآن',
     login: 'تسجيل الدخول',
     signup: 'إنشاء حساب',
     email: 'البريد الإلكتروني',
@@ -89,8 +91,10 @@ window.I18N = {
     waking: 'جارٍ تشغيل الخادم… قد يستغرق ذلك حتى دقيقة.',
   },
   fr: {
-    appName: 'ونسة احلام',
-    tagline: 'Le chat chaleureux entre amis',
+    appName: 'Watine · واتين',
+    tagline: 'Directs, jeux, cadeaux et beaux moments entre amis',
+    liedetector: 'Détecteur de mensonge',
+    liedetectorSub: 'Analyse par caméra · essayez-le',
     login: 'Connexion',
     signup: 'Créer un compte',
     email: 'E-mail',

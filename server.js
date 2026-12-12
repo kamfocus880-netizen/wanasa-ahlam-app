@@ -1,5 +1,5 @@
 'use strict';
-// ونسة احلام — serveur Node.js + Express + Socket.io (à partir du squelette d'Abdoulaye).
+// Watine (ex-ونسة احلام) — serveur Node.js + Express + Socket.io (à partir du squelette d'Abdoulaye).
 const { connect, migrate } = require('./src/db');
 const { createApp } = require('./src/app');
 

@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#a855f7">
+<title>Watine — Détecteur de mensonge</title>
+<meta name="description" content="Watine — Détecteur de mensonge : analyse comportementale ludique par caméra (regard, clignements, micro-mouvements).">
+<link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/icons/icon-192.png">
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.4.0/vision_bundle.mjs" crossorigin>
+<link rel="stylesheet" href="/detecteur.css">
+</head>
+<body>
+<header>
+  <a class="back-watine" href="/">← Retour à Watine</a>
+  <img class="brand-logo" src="/icons/icon.svg" alt="">
+  <h1><span class="brand">Watine</span> — Détecteur de mensonge <small>Analyse comportementale par caméra · MediaPipe FaceLandmarker</small></h1>
+  <div class="status" id="status">Initialisation…</div>
+</header>
+<div class="disclaimer">« Indicateur comportemental ludique (regard, clignements, micro-mouvements) — ne constitue pas une preuve scientifique. »</div>
+
+<main>
+  <section class="stage mirror" id="stage">
+    <video id="video" playsinline muted autoplay></video>
+    <canvas id="canvas"></canvas>
+    <div class="placeholder" id="placeholder">
+      <div class="cam-emoji">🎥</div>
+      <p>Autorisez l'accès à la caméra pour démarrer l'analyse. Placez votre visage face à la caméra, puis lancez la calibration de 5 secondes.</p>
+      <button class="primary" id="btnStart">Démarrer la caméra</button>
+      <p id="err" class="err"></p>
+    </div>
+  </section>
+
+  <aside class="side">
+    <div class="card">
+      <h2>État</h2>
+      <div class="state calme" id="stateLabel">EN ATTENTE</div>
+      <div class="gauge"><div id="gaugeFill"></div></div>
+      <div class="kv mt8"><span>Score de doute (0–100 %)</span><span id="kScore">0 %</span></div>
+      <div class="kv"><span>Maintien (1,5 s)</span><span id="kHold">0 %</span></div>
+    </div>
+    <div class="card controls">
+      <button class="calib" id="btnCalib" disabled>Calibrer 5 s</button>
+      <button id="btnCam" disabled>Basculer caméra</button>
+      <button id="btnSound">🔊 Son : activé</button>
+      <button id="btnReset">Réinit. alertes</button>
+      <button class="share" id="btnShare">✨ Partager le résultat dans Watine Moments</button>
+      <p class="share-msg" id="shareMsg"></p>
+    </div>
+    <div class="card">
+      <h2>Télémétrie</h2>
+      <div class="kv"><span>Visages</span><span id="kFaces">0</span></div>
+      <div class="kv"><span>Alertes</span><span id="kAlerts">0</span></div>
+      <div class="kv"><span>Regard (gaze)</span><span id="kGaze">—</span></div>
+      <div class="kv"><span>Tête (yaw/pitch)</span><span id="kHead">—</span></div>
+      <div class="kv"><span>Clignements/min</span><span id="kBlink">—</span></div>
+      <div class="kv"><span>Tension faciale</span><span id="kTension">—</span></div>
+      <div class="kv"><span>Référence</span><span id="kBase">par défaut</span></div>
+    </div>
+    <div class="card">
+      <h2>Journal des alertes</h2>
+      <ul id="log"><li class="empty">Aucune alerte pour l'instant.</li></ul>
+    </div>
+  </aside>
+</main>
+<footer>Fonctionne entièrement dans votre navigateur : aucune image n'est envoyée ni enregistrée. Nécessite HTTPS (ou localhost) pour accéder à la caméra.</footer>
+
+<script type="module" src="/detecteur.js"></script>
+</body>
+</html>

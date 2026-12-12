@@ -1,4 +1,6 @@
-# ونسة احلام (Wanasa Ahlam)
+# Watine (ex-ونسة احلام / Wanasa Ahlam)
+
+> Détecteur de mensonge intégré : /detecteur (alias /mensonge).
 
 Application de discussion en ligne, en arabe (par défaut, de droite à gauche) et en français.
 Construite à partir du squelette d'Abdoulaye Habib : **Node.js + Express + Socket.io**.

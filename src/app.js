@@ -6,6 +6,8 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const { Server } = require('socket.io');
 const L = require('./logic');
+const { attachWatine } = require('./watine');
+const WL = require('./watine-logic');
 
 function createApp({ pool, jwtSecret, log = console, publicDir = path.join(__dirname, '..', 'public'), rate = {} }) {
   if (!jwtSecret || jwtSecret.length < 32) throw new Error('JWT_SECRET missing or too short');
@@ -22,17 +24,28 @@ function createApp({ pool, jwtSecret, log = console, publicDir = path.join(__dir
   const startedAt = Date.now();
   const q = (text, params) => pool.query(text, params);
 
+  // Une seule CSP : notre origine + jsDelivr (MediaPipe) + Google Storage (modèle FaceLandmarker) + WebAssembly.
+  const CSP = [
+    "default-src 'self'",
+    "img-src 'self' data: blob:",
+    "media-src 'self' blob: mediastream:",
+    "style-src 'self'",
+    "script-src 'self' https://cdn.jsdelivr.net 'wasm-unsafe-eval'",
+    "connect-src 'self' ws: wss: https://cdn.jsdelivr.net https://storage.googleapis.com https://odml.pa.googleapis.com data: blob:",
+    "worker-src 'self' blob:",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "frame-ancestors 'none'",
+    "form-action 'self'",
+  ].join('; ');
   app.disable('x-powered-by');
   app.set('trust proxy', 1);
   app.use((req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
     res.setHeader('X-Frame-Options', 'DENY');
-    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
-    res.setHeader(
-      'Content-Security-Policy',
-      "default-src 'self'; img-src 'self' data: blob:; style-src 'self'; script-src 'self'; connect-src 'self' ws: wss:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'"
-    );
+    res.setHeader('Permissions-Policy', 'camera=(self), microphone=(self), geolocation=(), display-capture=()');
+    res.setHeader('Content-Security-Policy', CSP);
     next();
   });
 
@@ -63,7 +76,7 @@ function createApp({ pool, jwtSecret, log = console, publicDir = path.join(__dir
     next();
   });
   const adminOnly = (req, res, next) => (req.user.role === 'admin' ? next() : fail(res, 403, 'forbidden'));
-  const me = (u) => ({ ...L.publicUser(u, presence), email: u.email, lang: u.lang });
+  const me = (u) => ({ ...L.publicUser(u, presence), email: u.email, lang: u.lang, coins: Number(u.coins || 0), xp: Number(u.xp || 0), level: WL.levelFor(u.xp).level, mood: u.mood || null });
 
   async function blockedEitherWay(a, b) {
     const r = await q(
@@ -423,6 +436,16 @@ function createApp({ pool, jwtSecret, log = console, publicDir = path.join(__dir
     res.json({ ok: true, banned });
   }));
 
+  // ---------- Watine : jeux, moments, cadeaux, Salon Direct ----------
+  const watine = attachWatine({ app, io, q, auth, wrap, fail, L, presence });
+
+  // ---------- Watine — Détecteur de mensonge (page autonome) ----------
+  const sendDetector = (req, res) => {
+    res.setHeader('Cache-Control', 'no-cache');
+    res.sendFile(path.join(publicDir, 'detecteur.html'));
+  };
+  app.get(['/detecteur', '/detecteur.html', '/mensonge', '/detecteur-de-mensonge'], sendDetector);
+
   // ---------- static ----------
   app.use(express.static(publicDir, {
     extensions: ['html'],
@@ -518,6 +541,8 @@ function createApp({ pool, jwtSecret, log = console, publicDir = path.join(__dir
       await markRead(u, Number(data.roomId), Number(data.lastId) || null);
     }));
 
+    watine.onSocket(socket, uid, guard);
+
     socket.on('disconnect', () => {
       if (presence.disconnect(uid)) {
         io.emit('presence', { userId: uid, online: false });
@@ -526,7 +551,7 @@ function createApp({ pool, jwtSecret, log = console, publicDir = path.join(__dir
     });
   });
 
-  return { app, server, io, presence };
+  return { app, server, io, presence, watine };
 }
 
 module.exports = { createApp };

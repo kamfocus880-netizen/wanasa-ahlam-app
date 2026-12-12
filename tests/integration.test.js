@@ -30,7 +30,7 @@ d('server (integration)', () => {
   beforeAll(async () => {
     pool = new Pool({ connectionString: url });
     await db.migrate(pool);
-    await pool.query('truncate wanasa.reports, wanasa.blocks, wanasa.messages, wanasa.room_members, wanasa.rooms, wanasa.users, wanasa.media restart identity cascade');
+    await pool.query('truncate wanasa.gifts, wanasa.moment_comments, wanasa.moment_likes, wanasa.moments, wanasa.reports, wanasa.blocks, wanasa.messages, wanasa.room_members, wanasa.rooms, wanasa.users, wanasa.media restart identity cascade');
     await db.migrate(pool); // re-creates the default « Général » room
     const a = appMod.createApp({ pool, jwtSecret: 'x'.repeat(40), rate: { msg: { max: 6, windowMs: 1500 } }, log: { info() {}, warn() {}, error() {} } });
     server = a.server;
@@ -164,5 +164,54 @@ d('server (integration)', () => {
     expect((await call('GET', '/api/me', null, 'a')).status).toBe(401);
     const dms = await pool.query("select count(*)::int n from wanasa.rooms where is_dm");
     expect(dms.rows[0].n).toBe(0);
+  });
+
+  it('Watine : humeur, moments, cadeaux, roue, direct', async () => {
+    for (const w of ['w1', 'w2']) {
+      const r = await call('POST', '/api/signup', { email: w + '@watine.test', password: 'Secret123!', pseudo: 'Joueur' + w });
+      expect(r.status).toBe(200);
+      tok[w] = r.body.token;
+    }
+    const ua = await call('GET', '/api/me', null, 'w1');
+    expect(ua.body.user.coins).toBeGreaterThanOrEqual(500);
+    const md = await call('POST', '/api/watine/mood', { mood: 'joy' }, 'w1');
+    expect(md.status).toBe(200);
+    const md2 = await call('POST', '/api/watine/mood', { mood: 'calm' }, 'w1');
+    expect(md2.body.bonus).toBeNull();
+    const mo = await call('POST', '/api/moments', { kind: 'text', body: 'Beau moment ✨' }, 'w1');
+    expect(mo.status).toBe(200);
+    const id = mo.body.moment.id;
+    const lk = await call('POST', '/api/moments/' + id + '/like', null, 'w2');
+    expect(lk.body).toMatchObject({ liked: true, likes: 1 });
+    const cm = await call('POST', '/api/moments/' + id + '/comments', { body: 'Bravo' }, 'w2');
+    expect(cm.status).toBe(200);
+    const gf = await call('POST', '/api/moments/' + id + '/gift', { gift: 'rose' }, 'w2');
+    expect(gf.status).toBe(200);
+    const self = await call('POST', '/api/moments/' + id + '/gift', { gift: 'rose' }, 'w1');
+    expect(self.body.error).toBe('self_gift');
+    const feed = await call('GET', '/api/moments', null, 'w2');
+    expect(feed.body.moments[0]).toMatchObject({ id, likes: 1, liked: true, comments: 1, gifts: 1 });
+    const wh = await call('POST', '/api/watine/wheel', null, 'w1');
+    expect(wh.status).toBe(200);
+    expect(wh.body.cost).toBe(0);
+    const rw = await call('POST', '/api/watine/reward', { game: 'quiz', score: 999 }, 'w1');
+    expect(rw.body.reward.coins).toBe(40);
+    const lb = await call('GET', '/api/watine/leaderboard', null, 'w1');
+    expect(lb.body.users.length).toBeGreaterThan(0);
+    const sa = await sock('w1'); const sb = await sock('w2');
+    const st = await emit(sa, 'live:start', { title: 'Mon direct' });
+    expect(st.ok).toBe(true);
+    const gotViewer = new Promise((r) => sa.once('live:viewer', r));
+    const jn = await emit(sb, 'live:join', { id: st.live.id });
+    expect(jn.ok).toBe(true);
+    await gotViewer;
+    const gift = await emit(sb, 'live:gift', { id: st.live.id, gift: 'heart' });
+    expect(gift.ok).toBe(true);
+    const ended = new Promise((r) => sb.once('live:ended', r));
+    await emit(sa, 'live:end', { id: st.live.id });
+    await ended;
+    sa.close(); sb.close();
+    const del = await call('DELETE', '/api/moments/' + id, null, 'w1');
+    expect(del.status).toBe(200);
   });
 });

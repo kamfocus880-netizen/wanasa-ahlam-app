@@ -1,4 +1,4 @@
--- ونسة احلام — everything lives in its own schema "wanasa".
+-- Watine (ex-ونسة احلام) — everything lives in its own schema "wanasa".
 -- Owned by the dedicated role wanasa_app; nothing outside this schema is touched.
 -- The schema itself is created once by an admin (see NOTES.md); the app role owns it.
 
@@ -82,3 +82,54 @@ ALTER TABLE wanasa.reports ENABLE ROW LEVEL SECURITY;
 
 INSERT INTO wanasa.rooms (name, slug, is_dm) VALUES ('Général', 'general', false)
 ON CONFLICT (slug) DO NOTHING;
+
+-- ===== Watine (ex-ونسة احلام) : jeux, pièces, humeur, moments, cadeaux =====
+ALTER TABLE wanasa.users ADD COLUMN IF NOT EXISTS coins integer NOT NULL DEFAULT 500;
+ALTER TABLE wanasa.users ADD COLUMN IF NOT EXISTS xp integer NOT NULL DEFAULT 0;
+ALTER TABLE wanasa.users ADD COLUMN IF NOT EXISTS mood text;
+ALTER TABLE wanasa.users ADD COLUMN IF NOT EXISTS mood_day date;
+ALTER TABLE wanasa.users ADD COLUMN IF NOT EXISTS wheel_at timestamptz;
+
+CREATE TABLE IF NOT EXISTS wanasa.moments (
+  id bigserial PRIMARY KEY,
+  user_id bigint NOT NULL REFERENCES wanasa.users(id) ON DELETE CASCADE,
+  kind text NOT NULL DEFAULT 'text',
+  body text NOT NULL DEFAULT '',
+  media_id uuid REFERENCES wanasa.media(id) ON DELETE SET NULL,
+  meta jsonb NOT NULL DEFAULT '{}'::jsonb,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS moments_id_desc ON wanasa.moments (id DESC);
+
+CREATE TABLE IF NOT EXISTS wanasa.moment_likes (
+  moment_id bigint NOT NULL REFERENCES wanasa.moments(id) ON DELETE CASCADE,
+  user_id bigint NOT NULL REFERENCES wanasa.users(id) ON DELETE CASCADE,
+  PRIMARY KEY (moment_id, user_id)
+);
+
+CREATE TABLE IF NOT EXISTS wanasa.moment_comments (
+  id bigserial PRIMARY KEY,
+  moment_id bigint NOT NULL REFERENCES wanasa.moments(id) ON DELETE CASCADE,
+  user_id bigint NOT NULL REFERENCES wanasa.users(id) ON DELETE CASCADE,
+  body text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS moment_comments_m ON wanasa.moment_comments (moment_id, id);
+
+CREATE TABLE IF NOT EXISTS wanasa.gifts (
+  id bigserial PRIMARY KEY,
+  from_id bigint REFERENCES wanasa.users(id) ON DELETE SET NULL,
+  to_id bigint REFERENCES wanasa.users(id) ON DELETE CASCADE,
+  gift text NOT NULL,
+  cost integer NOT NULL,
+  context text NOT NULL DEFAULT 'live',
+  moment_id bigint REFERENCES wanasa.moments(id) ON DELETE CASCADE,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS gifts_moment ON wanasa.gifts (moment_id);
+
+ALTER TABLE wanasa.moments ENABLE ROW LEVEL SECURITY;
+ALTER TABLE wanasa.moment_likes ENABLE ROW LEVEL SECURITY;
+ALTER TABLE wanasa.moment_comments ENABLE ROW LEVEL SECURITY;
+ALTER TABLE wanasa.gifts ENABLE ROW LEVEL SECURITY;
+

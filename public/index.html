@@ -3,14 +3,14 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <title>ونسة احلام</title>
-  <meta name="description" content="ونسة احلام — دردشة دافئة مع أصحابك · Le chat chaleureux entre amis" />
-  <meta name="theme-color" content="#c8553d" />
+  <title>Watine · واتين</title>
+  <meta name="description" content="Watine — دردشة دافئة مع أصحابك · Le chat chaleureux entre amis" />
+  <meta name="theme-color" content="#a855f7" />
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="icon" href="/icons/icon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="/icons/icon-192.png" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-title" content="ونسة احلام" />
+  <meta name="apple-mobile-web-app-title" content="Watine" />
   <link rel="stylesheet" href="/style.css" />
 </head>
 <body>
@@ -39,20 +39,152 @@
         <button class="btn primary wide" id="authSubmit" type="submit"></button>
         <p class="small muted signup-only" hidden data-i18n="accept"></p>
       </form>
+      <a class="btn detector wide" id="detectorAuthLink" href="/detecteur">🕵️ <span data-i18n="liedetector"></span></a>
       <p class="links"><a href="/privacy" data-i18n="privacy"></a> · <a href="/terms" data-i18n="terms"></a></p>
     </div>
   </main>
 
-  <!-- ===== Main ===== -->
+
+  <!-- ===== Watine shell ===== -->
+  <div id="wShell" class="wshell" hidden>
+    <header id="wTop" class="wtop">
+      <div class="brand"><img src="/icons/icon.svg" alt="" width="38" height="38" /><div><strong>Watine</strong><span>واتين</span></div></div>
+      <div class="wtop-right">
+        <span class="pill coin" id="wTopCoins">🪙 …</span>
+        <span class="pill lvl" id="wTopLevel">⭐ …</span>
+        <button class="icon-btn" id="wTopLang" type="button" aria-label="langue">🌐</button>
+        <button class="icon-btn" id="wTopTheme" type="button" aria-label="thème">◐</button>
+        <button class="avatar-btn" id="wTopAvatar" type="button" aria-label="profil"></button>
+      </div>
+    </header>
+
+    <section class="wpage" data-page="home" hidden>
+      <div class="glass hero">
+        <div><h2 id="hHello"></h2><p class="muted small" id="hDate"></p></div>
+        <div class="xp"><div class="xp-bar"><div id="hXpFill"></div></div><span class="small muted" id="hXpText"></span></div>
+      </div>
+      <div class="stats3">
+        <div class="glass stat"><span class="stat-ico">🪙</span><strong id="hCoins">…</strong><span class="muted small" data-w="coins"></span></div>
+        <div class="glass stat"><span class="stat-ico">⭐</span><strong id="hLevel">…</strong><span class="muted small" data-w="level"></span></div>
+        <div class="glass stat"><span class="stat-ico">🔴</span><strong id="hLives">0</strong><span class="muted small" data-w="livesNow"></span></div>
+      </div>
+      <div class="glass card">
+        <h3 data-w="howFeel"></h3>
+        <div class="moods" id="hMoods"></div>
+        <p class="small daily" id="hDaily" data-w="dailyBonus"></p>
+      </div>
+      <h3 class="sec" data-w="quick"></h3>
+      <div class="quick">
+        <button type="button" class="glass qa" data-go="live"><span>📡</span><b data-w="live"></b></button>
+        <a class="glass qa" href="/detecteur"><span>🕵️</span><b data-w="detector"></b></a>
+        <button type="button" class="glass qa" data-go="games"><span>🎮</span><b data-w="games"></b></button>
+        <button type="button" class="glass qa" data-go="moments"><span>📸</span><b data-w="moments"></b></button>
+        <button type="button" class="glass qa" data-go="messages"><span>💬</span><b data-w="messages"></b></button>
+        <button type="button" class="glass qa" data-ia><span>✨</span><b data-w="ia"></b></button>
+      </div>
+      <h3 class="sec" data-w="liveNow"></h3>
+      <div class="live-row" id="hLiveList"></div>
+      <div class="glass card ia-card" data-ia><span class="ia-ava">🌙</span><div><strong data-w="ia"></strong><p class="small muted" data-w="iaHello"></p></div></div>
+      <div class="glass card"><h3 data-w="leaderboard"></h3><ul class="board" id="hBoard"></ul></div>
+    </section>
+
+    <section class="wpage" data-page="live" hidden>
+      <div class="glass card live-start">
+        <h2>📡 <span data-w="live"></span></h2>
+        <input id="lTitle" class="search" maxlength="60" />
+        <button class="btn primary wide" id="lStart" type="button" data-w="startLive"></button>
+        <a class="btn detector wide" href="/detecteur">🕵️ <span data-w="detector"></span></a>
+      </div>
+      <h3 class="sec" data-w="liveNow"></h3>
+      <div class="live-grid" id="lList"></div>
+    </section>
+
+    <section class="wpage" data-page="games" hidden>
+      <h2 class="sec">🎮 <span data-w="gamesTitle"></span></h2>
+      <div class="games" id="gGrid"></div>
+    </section>
+
+    <section class="wpage" data-page="moments" hidden>
+      <div class="glass card composer2">
+        <textarea id="mText" rows="3" maxlength="1000"></textarea>
+        <p class="small pending" id="mPending" hidden></p>
+        <div class="comp-row">
+          <button type="button" class="chip" id="mPhoto">📷 <span data-w="photo"></span></button>
+          <button type="button" class="chip" id="mVideo">🎥 <span data-w="video"></span></button>
+          <button type="button" class="chip" id="mVoice">🎙️ <span data-w="voice"></span></button>
+          <button type="button" class="chip" id="mAI">✨ IA</button>
+          <button type="button" class="btn primary" id="mPublish" data-w="publish"></button>
+        </div>
+        <input type="file" id="mFile" hidden />
+      </div>
+      <div id="mFeed" class="feed"></div>
+    </section>
+
+    <nav class="wnav" aria-label="navigation">
+      <button type="button" data-tab="home"><span>🏠</span><b data-w="home"></b></button>
+      <button type="button" data-tab="live"><span>📡</span><b data-w="live"></b></button>
+      <button type="button" data-tab="games"><span>🎮</span><b data-w="games"></b></button>
+      <button type="button" data-tab="moments"><span>📸</span><b data-w="moments"></b></button>
+      <button type="button" data-tab="messages"><span>💬</span><b data-w="messages"></b></button>
+    </nav>
+  </div>
+
+  <!-- ===== Salon Direct ===== -->
+  <div id="liveRoom" class="live-room" hidden>
+    <div class="lr-stage" id="lrStage">
+      <video id="lrVideo" playsinline autoplay></video>
+      <div class="lr-fx" id="lrFx"></div>
+    </div>
+    <div class="lr-top">
+      <span class="live-badge">LIVE</span>
+      <div class="lr-meta"><strong id="lrTitle"></strong><span id="lrHost" class="small"></span></div>
+      <span class="pill dark" id="lrViewers">👁 0</span>
+      <span class="pill dark" id="lrGiftTotal">🎁 0</span>
+      <button class="btn danger-solid" id="lrEnd" type="button"></button>
+    </div>
+    <p class="lr-status" id="lrStatus"></p>
+    <div class="lr-lie" id="lrLieBar" hidden><span>🕵️</span><div class="lr-lie-bar"><div id="lrLieFill"></div></div><span id="lrLieState"></span></div>
+    <div class="lr-side">
+      <button type="button" class="lr-btn host-only" id="lrLieToggle" title="Détecteur de mensonge">🕵️</button>
+      <button type="button" class="lr-btn host-only" id="lrCam" title="Caméra">🔄</button>
+      <button type="button" class="lr-btn host-only" id="lrMic" title="Micro">🎤</button>
+      <button type="button" class="lr-btn viewer-only" id="lrGift" title="Cadeaux">🎁</button>
+      <button type="button" class="lr-btn" id="lrHeart" title="J'aime">❤️</button>
+    </div>
+    <div class="lr-bottom">
+      <div class="lr-chat" id="lrChat"></div>
+      <div class="lr-reacts" id="lrReacts"></div>
+      <form class="lr-form" id="lrForm"><input id="lrInput" maxlength="200" autocomplete="off" /><button class="send" type="submit">➤</button></form>
+    </div>
+  </div>
+
+  <dialog id="dlgGifts" class="sheet glass-sheet">
+    <div class="row between"><h2 data-w="gifts"></h2><span class="pill coin coin-balance">🪙</span></div>
+    <div class="gift-grid" id="giftGrid"></div>
+    <div class="row end"><button class="btn ghost" type="button" data-close>✕</button></div>
+  </dialog>
+  <dialog id="dlgGame" class="sheet glass-sheet">
+    <div class="row between"><h2 id="gameTitle"></h2><button class="icon-btn" type="button" data-close>✕</button></div>
+    <div id="gameBody" class="game-body"></div>
+  </dialog>
+  <dialog id="dlgIA" class="sheet glass-sheet">
+    <div class="row between"><h2>✨ <span data-w="ia"></span></h2><button class="icon-btn" type="button" data-close>✕</button></div>
+    <div class="ia-log" id="iaLog"></div>
+    <form id="iaForm" class="cform"><input id="iaInput" maxlength="300" autocomplete="off" /><button class="btn primary small-btn" type="submit">➤</button></form>
+  </dialog>
+
+  <!-- ===== Main (Messages) ===== -->
   <div id="main" class="view main" hidden>
     <aside id="sidebar" class="sidebar">
       <header class="side-head">
         <button class="avatar-btn" id="meBtn" type="button" aria-label="profile"></button>
         <div class="side-title"><strong data-i18n="appName"></strong><span class="badge admin-only" hidden data-i18n="admin"></span></div>
         <button class="icon-btn admin-only" id="adminBtn" type="button" hidden aria-label="admin">🛡</button>
+        <a class="icon-btn" id="detectorBtn" href="/detecteur" aria-label="Détecteur de mensonge" title="Détecteur de mensonge">🕵️</a>
         <button class="icon-btn" id="themeBtn" type="button" aria-label="theme">◐</button>
         <button class="chip" id="langBtn" type="button"></button>
       </header>
+      <a class="detector-banner" id="detectorBanner" href="/detecteur">🕵️ <span data-i18n="liedetector"></span><span class="muted small" data-i18n="liedetectorSub"></span></a>
       <div class="tabs side-tabs">
         <button type="button" class="tab active" data-list="rooms"><span data-i18n="rooms"></span> <span class="count" id="roomsUnread" hidden></span></button>
         <button type="button" class="tab" data-list="dms"><span data-i18n="dms"></span> <span class="count" id="dmsUnread" hidden></span></button>
@@ -62,7 +194,7 @@
     </aside>
 
     <section id="chat" class="chat">
-      <div class="empty-chat" id="emptyChat"><img src="/icons/icon.svg" alt="" width="96" height="96" /><p data-i18n="pickConv"></p></div>
+      <div class="empty-chat" id="emptyChat"><img src="/icons/icon.svg" alt="" width="96" height="96" /><p data-i18n="pickConv"></p><a class="btn detector" href="/detecteur">🕵️ <span data-i18n="liedetector"></span></a></div>
       <header class="chat-head" id="chatHead" hidden>
         <button class="icon-btn back" id="backBtn" type="button" aria-label="back">‹</button>
         <div class="chat-avatar" id="chatAvatar"></div>
@@ -132,5 +264,6 @@
   <script src="/socket.io/socket.io.js"></script>
   <script src="/i18n.js"></script>
   <script src="/app.js"></script>
+  <script src="/watine.js"></script>
 </body>
 </html>
