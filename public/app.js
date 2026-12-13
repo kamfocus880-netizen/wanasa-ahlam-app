@@ -461,8 +461,8 @@
     document.dispatchEvent(new CustomEvent('watine:socket', { detail: s }));
     s.on('connect_error', (e) => { if (e.message === 'unauthorized' || e.message === 'banned') { toast(errText(e.message === 'banned' ? 'banned' : 'network')); logout(); } });
     s.on('connect', () => { hideBanner(); if (S.current) openRoom(S.current); loadRooms().catch(() => {}); });
-    s.on('presence:list', (ids) => { S.online = new Set(ids); renderList(); renderHeader(); });
-    s.on('presence', ({ userId, online }) => { online ? S.online.add(userId) : S.online.delete(userId); renderList(); renderHeader(); });
+    s.on('presence:list', (ids) => { S.online = new Set(ids); renderList(); renderHeader(); loadUsers(); });
+    s.on('presence', ({ userId, online }) => { online ? S.online.add(userId) : S.online.delete(userId); renderList(); renderHeader(); renderUsers(); if (online && S.me && userId !== S.me.id && !(S.users || []).some((u) => u.id === userId)) loadUsers(); });
     s.on('msg:new', (m) => {
       const room = S.rooms.find((r) => r.id === m.roomId);
       const tm = S.typing.get(m.roomId); if (tm) tm.delete(m.user.id);
@@ -517,6 +517,18 @@
     $('#newRoomForm').hidden = k !== 'room';
     $('#newDmPane').hidden = k !== 'dm';
     if (k === 'dm') { $('#userSearch').value = ''; searchUsers(''); setTimeout(() => $('#userSearch').focus(), 50); }
+  }
+  // Liste des utilisateurs toujours visible dans la messagerie : avatar (+ cadre), nom, pastille en ligne / hors ligne.
+  async function loadUsers() { try { const r = await api('GET', '/api/users?q='); S.users = r.users || []; } catch { /* */ } renderUsers(); }
+  function renderUsers() {
+    const box = $('#usersStrip'); if (!box) return; box.textContent = '';
+    const seen = new Set(); const all = [S.me].concat(S.users || []).filter((u) => u && !seen.has(u.id) && seen.add(u.id));
+    for (const u of all) {
+      const b = el('button', 'user-chip' + (u.id === (S.me && S.me.id) ? ' me' : '') + (u.frame ? ' frame-' + u.frame : '')); b.type = 'button'; b.setAttribute('role', 'listitem');
+      b.append(withDot(avatar(u), S.online.has(u.id)), el('span', 'user-chip-name', u.pseudo || ''));
+      b.addEventListener('click', () => { if (S.me && u.id !== S.me.id) startDm(u.id).catch((err) => toast(errText(err.code))); });
+      box.appendChild(b);
+    }
   }
   let searchTimer;
   async function searchUsers(q) {

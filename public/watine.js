@@ -215,7 +215,6 @@
   function liveCard(l) {
     const c = el('button', 'live-card glass'); c.type = 'button';
     const top = el('div', 'live-card-top'); top.append(el('span', 'live-badge', 'LIVE'), el('span', 'pill', '👥 ' + (l.members || l.viewers + 1)));
-    if (l.lie) top.appendChild(el('span', 'pill', '🕵️'));
     if (l.fines) top.appendChild(el('span', 'pill', '🚨 ' + l.fines));
     top.appendChild(el('span', 'pill', '💰 ' + (l.stake || 30)));
     c.append(top, el('strong', '', l.title), el('span', 'muted small', l.host.pseudo + (l.gifts ? ' · 🎁 ' + l.gifts : '')), el('span', 'join-cta', '▶ ' + T('joinSalon') + ' · 🎮 ' + T('playTogether')));
@@ -510,8 +509,7 @@
       body.append(el('div', 'big-score', score + ' / ' + order.length), el('p', 'center', score >= 3 ? '🏆 Détective hors pair !' : '🕵️ Continue à t’entraîner !'));
       claim('tol', score * 7);
       const row = el('div', 'row center'); const again = el('button', 'btn primary', '↻'); again.type = 'button'; again.addEventListener('click', () => gTol(x));
-      const det = el('a', 'btn detector', '🕵️ ' + T('detector')); det.href = '/detecteur';
-      row.append(again, det, shareBtn('game', { game: 'tol', title: pick(x), score, max: order.length })); body.appendChild(row); return;
+      row.append(again, shareBtn('game', { game: 'tol', title: pick(x), score, max: order.length })); body.appendChild(row); return;
     }
     const it = order[round];
     body.append(el('p', 'muted center', (lang() === 'ar' ? 'أي جملة كاذبة؟ ' : 'Quelle affirmation est un mensonge ? ') + (round + 1) + '/' + order.length));

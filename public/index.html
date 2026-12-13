@@ -35,7 +35,6 @@
         <button class="btn primary wide" id="authSubmit" type="submit"></button>
         <p class="small muted setup-only" hidden data-i18n="accept"></p>
       </form>
-      <a class="btn detector wide" id="detectorAuthLink" href="/detecteur">🕵️ <span data-i18n="liedetector"></span></a>
       <p class="links"><a href="/privacy" data-i18n="privacy"></a> · <a href="/terms" data-i18n="terms"></a></p>
     </div>
   </main>
@@ -74,7 +73,6 @@
       <h3 class="sec" data-w="quick"></h3>
       <div class="quick">
         <button type="button" class="glass qa" data-go="live"><span>📡</span><b data-w="live"></b></button>
-        <a class="glass qa" href="/detecteur"><span>🕵️</span><b data-w="detector"></b></a>
         <button type="button" class="glass qa" data-go="games"><span>🎮</span><b data-w="games"></b></button>
         <button type="button" class="glass qa" data-go="moments"><span>📸</span><b data-w="moments"></b></button>
         <button type="button" class="glass qa" data-go="messages"><span>💬</span><b data-w="messages"></b></button>
@@ -93,7 +91,6 @@
         <label class="stake-row small"><span data-w="stakeLabel"></span>
           <select id="lStake"><option value="20">20 🪙</option><option value="30" selected>30 🪙</option><option value="50">50 🪙</option><option value="100">100 🪙</option></select></label>
         <button class="btn primary wide" id="lStart" type="button" data-w="startLive"></button>
-        <a class="btn detector wide" href="/detecteur">🕵️ <span data-w="detector"></span></a>
       </div>
       <h3 class="sec" data-w="liveNow"></h3>
       <div class="live-grid" id="lList"></div>
@@ -155,7 +152,6 @@
       <button type="button" class="lr-btn" id="lrDet" title="Détecteur / كاشف الكذب" aria-label="Détecteur">🔍</button>
       <button type="button" class="lr-btn" id="lrGift" title="Cadeaux">🎁</button>
       <button type="button" class="lr-btn lr-heart-ar" id="lrHeartAR" title="💖 Cœur à la main / قلب باليد" aria-label="Cœur à la main / قلب باليد" aria-pressed="false">💖</button>
-      <button type="button" class="lr-btn" id="lrHeart" title="J'aime">❤️</button>
     </div>
     <!-- Jeux en direct : sélecteur compact + mini-interface synchronisée -->
     <div class="lr-game-picker" id="lrGamePicker" hidden>
@@ -216,11 +212,10 @@
         <button class="avatar-btn" id="meBtn" type="button" aria-label="profile"></button>
         <div class="side-title"><strong data-i18n="appName"></strong><span class="badge admin-only" hidden data-i18n="admin"></span></div>
         <button class="icon-btn admin-only" id="adminBtn" type="button" hidden aria-label="admin">🛡</button>
-        <a class="icon-btn" id="detectorBtn" href="/detecteur" aria-label="Détecteur de mensonge" title="Détecteur de mensonge">🕵️</a>
         <button class="icon-btn" id="themeBtn" type="button" aria-label="theme">◐</button>
         <button class="chip" id="langBtn" type="button"></button>
       </header>
-      <a class="detector-banner" id="detectorBanner" href="/detecteur">🕵️ <span data-i18n="liedetector"></span><span class="muted small" data-i18n="liedetectorSub"></span></a>
+      <div class="users-strip" id="usersStrip" role="list" aria-label="Utilisateurs / المستخدمون"></div>
       <div class="tabs side-tabs">
         <button type="button" class="tab active" data-list="rooms"><span data-i18n="rooms"></span> <span class="count" id="roomsUnread" hidden></span></button>
         <button type="button" class="tab" data-list="dms"><span data-i18n="dms"></span> <span class="count" id="dmsUnread" hidden></span></button>
@@ -230,7 +225,7 @@
     </aside>
 
     <section id="chat" class="chat">
-      <div class="empty-chat" id="emptyChat"><img src="/icons/icon.svg" alt="" width="96" height="96" /><p data-i18n="pickConv"></p><a class="btn detector" href="/detecteur">🕵️ <span data-i18n="liedetector"></span></a></div>
+      <div class="empty-chat" id="emptyChat"><img src="/icons/icon.svg" alt="" width="96" height="96" /><p data-i18n="pickConv"></p></div>
       <header class="chat-head" id="chatHead" hidden>
         <button class="icon-btn back" id="backBtn" type="button" aria-label="back">‹</button>
         <div class="chat-avatar" id="chatAvatar"></div>

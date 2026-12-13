@@ -468,11 +468,8 @@ function createApp({ pool, jwtSecret, log = console, publicDir = path.join(__dir
   const watine = attachWatine({ app, io, q, auth, wrap, fail, L, presence, pool });
 
   // ---------- Watine — Détecteur de mensonge (page autonome) ----------
-  const sendDetector = (req, res) => {
-    res.setHeader('Cache-Control', 'no-cache');
-    res.sendFile(path.join(publicDir, 'detecteur.html'));
-  };
-  app.get(['/detecteur', '/detecteur.html', '/mensonge', '/detecteur-de-mensonge'], sendDetector);
+  // Le détecteur n'existe que dans le Live (bouton 🔍) : l'ancienne page autonome renvoie vers l'accueil.
+  app.get(['/detecteur', '/detecteur.html', '/mensonge', '/detecteur-de-mensonge'], (req, res) => res.redirect(302, '/'));
 
   // ---------- static ----------
   app.use(express.static(publicDir, {

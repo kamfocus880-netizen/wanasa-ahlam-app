@@ -329,6 +329,10 @@
     socket.emit(R.host ? 'live:end' : 'live:leave', { id: R.id }, () => {});
     close();
   }
+  function tapHeart(x, y) {
+    const h = el('span', 'tap-heart', '❤️'); h.style.left = x + 'px'; h.style.top = y + 'px'; h.style.setProperty('--dx', Math.round((Math.random() - 0.5) * 60) + 'px');
+    document.body.appendChild(h); setTimeout(() => h.remove(), 1200);
+  }
   function sendGift(toSid) {
     if (!R) return;
     const me = window.WA && window.WA.S.me;
@@ -424,14 +428,22 @@
     $('#lrEnd').addEventListener('click', endOrLeave);
     $('#lrForm').addEventListener('submit', (e) => { e.preventDefault(); const i = $('#lrInput'); const text = i.value.trim(); if (!R || !text) return; i.value = ''; socket.emit('live:chat', { id: R.id, text }, (r) => { if (r && r.error) W().toast(W().errMsg({ code: r.error })); }); });
     $('#lrGift').addEventListener('click', () => sendGift(null));
-    $('#lrHeart').addEventListener('click', () => R && socket.emit('live:react', { id: R.id, emoji: '❤️' }, () => {}));
+    // Toucher l'écran du direct = ❤️ (comme TikTok Live) : cœur flottant à l'endroit touché + réaction diffusée (points avec leur cooldown serveur).
+    const NO_TAP = 'button, a, input, textarea, select, label, dialog, form, .lr-top, .lr-counters, .lr-side, .lr-bottom, .lr-game, .lr-game-picker, .lr-floats, .lr-reacts, .lr-chat, .har-hud, .payback';
+    let lastTap = 0;
+    $('#liveRoom').addEventListener('click', (e) => {
+      if (!R || e.defaultPrevented || (e.target.closest && e.target.closest(NO_TAP))) return;
+      tapHeart(e.clientX, e.clientY);
+      const now = Date.now(); if (now - lastTap < 250) return; lastTap = now;
+      socket.emit('live:react', { id: R.id, emoji: '❤️' }, () => {}); // erreurs (limite / cooldown) ignorées en silence
+    });
     $('#lrCam').addEventListener('click', switchCam);
     $('#lrMic').addEventListener('click', toggleMic);
     $('#lrLieToggle').addEventListener('click', toggleLie);
     $('#lrCamToggle').addEventListener('click', () => (R && R.stream ? camOff() : camOn()));
     $('#lrCamCta').addEventListener('click', () => { camOn(); });
     const rx = $('#lrReacts');
-    ['❤️', '😂', '😮', '🔥', '👏', '🕵️'].forEach((e) => { const b = el('button', 'react', e); b.type = 'button'; b.addEventListener('click', () => R && socket.emit('live:react', { id: R.id, emoji: e }, () => {})); rx.appendChild(b); });
+    ['😂', '😮', '🔥', '👏', '🕵️'].forEach((e) => { const b = el('button', 'react', e); b.type = 'button'; b.addEventListener('click', () => R && socket.emit('live:react', { id: R.id, emoji: e }, () => {})); rx.appendChild(b); });
     window.addEventListener('beforeunload', () => { if (R && socket) socket.emit(R.host ? 'live:end' : 'live:leave', { id: R.id }); });
   }
   window.Salon = { bind, start, join, close, init, ensureCam: camOn, get state() { return R; }, get socket() { return socket; } };
