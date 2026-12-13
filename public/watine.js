@@ -236,7 +236,7 @@
   function openGifts(onPick, opts = {}) {
     const recips = opts.recipients || [];
     let to = opts.to || (recips[0] && recips[0].sid) || null;
-    const toBox = $('#giftTo'); toBox.textContent = ''; toBox.hidden = !recips.length;
+    const toBox = $('#giftTo'); toBox.textContent = ''; toBox.hidden = !recips.length && !opts.browse;
     if (recips.length) {
       toBox.appendChild(el('span', 'small muted', T('giftTo')));
       for (const r of recips) {
@@ -246,6 +246,7 @@
         toBox.appendChild(b);
       }
     }
+    if (opts.browse) toBox.appendChild(el('span', 'small gift-browse', '👀 ' + T('noViewersGift')));
     const cats = [...new Set(GIFTS.map((g) => g.cat || 'classic'))];
     if (!cats.includes(giftCat)) giftCat = cats[0];
     const tabs = $('#giftTabs'); tabs.textContent = '';
@@ -258,7 +259,7 @@
         const b = el('button', 'gift-item gift-' + (x.cat || 'classic') + (x.skin ? ' skin-' + x.skin : '') + (x.frame ? ' frame-' + x.frame : '')); b.type = 'button';
         const poor = st.stats && st.stats.coins < x.cost; if (poor) b.classList.add('poor');
         b.append(el('span', 'gift-e', x.emoji), el('span', 'small', pick(x)), el('span', 'pill', '🪙 ' + x.cost));
-        b.addEventListener('click', () => { if (poor) return toast(T('noCoins')); $('#dlgGifts').close(); onPick(x, to); });
+        b.addEventListener('click', () => { if (opts.browse) { toBox.classList.remove('shake'); void toBox.offsetWidth; toBox.classList.add('shake'); return; } if (poor) return toast(T('noCoins')); $('#dlgGifts').close(); onPick(x, to); });
         g.appendChild(b);
       }
     };

@@ -335,7 +335,8 @@
     const seen = new Set();
     const recipients = [...R.members.entries()].filter(([sid, m]) => sid !== R.self && (!me || m.user.id !== me.id) && !seen.has(m.user.id) && seen.add(m.user.id))
       .map(([sid, m]) => ({ sid, user: m.user, host: m.host })).sort((a, b) => (b.host ? 1 : 0) - (a.host ? 1 : 0));
-    if (!recipients.length) return W().toast(T('noViewersGift'));
+    // Seul dans le direct : on ouvre quand même le catalogue (consultation) — le toast seul restait caché derrière le Live.
+    if (!recipients.length) return W().openGifts(() => {}, { recipients: [], browse: true });
     const def = toSid && recipients.some((x) => x.sid === toSid) ? toSid : recipients[0].sid;
     W().openGifts((x, to) => socket.emit('live:gift', { id: R.id, gift: x.id, to: to || def }, (r) => { if (!r || r.error) return W().toast(W().errMsg({ code: r ? r.error : 'network' })); if (r.stats) W().setStats(r.stats); }), { recipients, to: def });
   }

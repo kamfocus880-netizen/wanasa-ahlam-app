@@ -13,6 +13,7 @@
     charging: { fr: '💗 Gardez la main sur la poitrine…', ar: '💗 أبقِ يدك على صدرك…' },
     ready: { fr: '💖 Cœur prêt ! Tendez la main vers l’écran pour l’envoyer !', ar: '💖 القلب جاهز! مدّ يدك نحو الشاشة لإرساله!' },
     sent: { fr: '💖 Cœur envoyé en direct !', ar: '💖 تم إرسال قلبك مباشرة!' },
+    tap: { fr: 'Envoyer mon cœur', ar: 'أرسل قلبي' },
     loading: { fr: '⏳ Chargement de la détection de la main…', ar: '⏳ جارٍ تحميل كشف اليد…' },
     noCam: { fr: '📷 Activez votre caméra pour le cœur à la main.', ar: '📷 فعّل الكاميرا لاستخدام القلب باليد.' },
     noAr: { fr: 'Détection de la main indisponible sur cet appareil — utilisez le bouton.', ar: 'كشف اليد غير متاح على هذا الجهاز — استخدم الزر.' },
@@ -27,7 +28,7 @@
   const lang = () => (window.WA && window.WA.S && window.WA.S.lang) || localStorage.getItem('wa_lang') || 'ar';
   const P = (k) => { const o = TXT[k]; return (o && (o[lang()] || o.fr)) || ''; };
   const toast = (m) => { try { W().toast(m); } catch { /* */ } };
-  const H = { live: null, self: null, on: false, lm: null, raf: 0, g: null, tile: null, canvas: null, ctx: null, hud: null, last: -1, lastTs: 0, res: null, parts: [], flights: [], fallback: false, seq: 0, prevPalm: null, shown: '' };
+  const H = { live: null, self: null, on: false, lm: null, raf: 0, g: null, tile: null, canvas: null, ctx: null, hud: null, last: -1, lastTs: 0, res: null, parts: [], flights: [], fallback: false, seq: 0, prevPalm: null, shown: '', vis: null, off: null, offCtx: null, lastSample: 0, mpTried: false, sm: null, mode: 'local' };
   let socket = null; let audio = null;
 
   // ---------- Dessin du cœur ----------
@@ -83,11 +84,11 @@
   function unmountOverlay() { if (H.canvas) H.canvas.remove(); if (H.hud) H.hud.remove(); H.hud = null; H.canvas = H.ctx = H.hud = H.tile = null; H.shown = ''; }
   function hud(key, withBtn) {
     if (!H.hud) return;
-    const sig = key + '|' + !!withBtn + '|' + lang();
+    const sig = key + '|' + withBtn + '|' + lang();
     if (H.shown === sig) return; H.shown = sig;
     H.hud.textContent = ''; H.hud.classList.toggle('ready', key === 'ready');
     H.hud.appendChild(el('span', '', P(key)));
-    if (withBtn) { const b = el('button', 'har-send', P('send')); b.type = 'button'; b.addEventListener('click', (e) => { e.stopPropagation(); manualSend(); }); H.hud.appendChild(b); }
+    if (withBtn) { const small = withBtn === 'tap'; const b = el('button', 'har-send' + (small ? ' har-tap' : ''), small ? '💖' : P('send')); if (small) b.setAttribute('aria-label', P('tap')); b.type = 'button'; b.addEventListener('click', (e) => { e.stopPropagation(); manualSend(); }); H.hud.appendChild(b); }
   }
   // Coordonnées normalisées de l'image → pixels de la tuile (object-fit: cover). Le miroir est appliqué au canvas en CSS.
   function mapper(v, cw, ch) {
@@ -103,22 +104,35 @@
     // Pas de seconde ouverture caméra concurrente : on réutilise la caméra du Live, ou on l'ouvre via le même assistant du Live.
     if (R && !R.stream && window.Salon.ensureCam) { await window.Salon.ensureCam(); if (!H.on) return; R = window.Salon.state; }
     if (!R || !R.stream || !mount()) { H.fallback = true; H.fbKey = 'noCam'; mountFallback(); hud('noCam', true); return; }
-    hud('loading', false);
+    // Instantané (< 0,5 s) : détecteur LOCAL (échantillon vidéo 96×128, zéro téléchargement). MediaPipe se charge en silence ensuite.
     const seq = ++H.seq;
+    startLocal(); hud('hint', 'tap');
+    H.raf = requestAnimationFrame(loop);
+    loadMediaPipe(seq);
+  }
+  function startLocal() {
+    H.g = window.HeartGesture.createHeartGesture({ chest: { x0: 0.15, x1: 0.85, y0: 0.52, y1: 0.95 }, dwellMs: 400, chargeLostMs: 300, lostMs: 700, pushNeedsOut: false, pushDy: 0.2 });
+    H.vis = window.HeartVision ? window.HeartVision.create() : null;
+    if (!H.off) { H.off = document.createElement('canvas'); H.off.width = 96; H.off.height = 128; H.offCtx = H.off.getContext('2d', { willReadFrequently: true }); }
+    H.mode = 'local'; H.lastState = null; H.prevPalm = null; H.sm = null; H.lastSample = 0;
+  }
+  const withTimeout = (p, ms, tag) => new Promise((res, rej) => { const id = setTimeout(() => rej(new Error('timeout ' + tag)), ms); p.then((v) => { clearTimeout(id); res(v); }, (e) => { clearTimeout(id); rej(e); }); });
+  // Chargement silencieux de MediaPipe (≈ 9 Mo) : délai de 8 s par étape, GPU puis repli CPU. Échec / lenteur → on reste sur le détecteur local, sans erreur ni spinner.
+  async function loadMediaPipe(seq) {
+    if (H.mpTried) return; H.mpTried = true;
+    let late = null;
     try {
-      if (!window.HeartGesture) throw new Error('gesture');
-      H.g = window.HeartGesture.createHeartGesture();
-      const V = await import(VISION);
-      const fs = await V.FilesetResolver.forVisionTasks(WASM);
+      const V = await withTimeout(import(VISION), 8000, 'import');
+      const fs = await withTimeout(V.FilesetResolver.forVisionTasks(WASM), 8000, 'wasm');
       const mk = (delegate) => V.HandLandmarker.createFromOptions(fs, { baseOptions: { modelAssetPath: MODEL, delegate }, runningMode: 'VIDEO', numHands: 2, minHandDetectionConfidence: 0.5, minTrackingConfidence: 0.5 });
-      let lm; try { lm = await mk('GPU'); } catch { lm = await mk('CPU'); }
+      const keep = (p) => { late = p; return p; };
+      let lm;
+      try { lm = await withTimeout(keep(mk('GPU')), 8000, 'gpu'); } catch { lm = await withTimeout(keep(mk('CPU')), 8000, 'cpu'); }
       if (!H.on || seq !== H.seq) { try { lm.close(); } catch { /* */ } return; }
-      H.lm = lm; H.fallback = false; hud('hint', false);
-      H.raf = requestAnimationFrame(loop);
-    } catch (e) {
-      if (!H.on || seq !== H.seq) return;
-      H.fallback = true; H.fbKey = 'noAr'; hud('noAr', true); toast(P('noAr'));
-      H.raf = requestAnimationFrame(loop); // garde les animations de lancer manuel
+      H.pendingLm = lm; // bascule transparente dès que la main est au repos (loop)
+    } catch {
+      H.mpTried = false; // silencieux : le détecteur local continue ; réessai possible à la prochaine activation
+      if (late) late.then((lm) => { if (H.on && seq === H.seq && !H.pendingLm) H.pendingLm = lm; else try { lm.close(); } catch { /* */ } }).catch(() => {});
     }
   }
   function mountFallback() {
@@ -130,6 +144,8 @@
     H.on = false; H.seq++;
     cancelAnimationFrame(H.raf); H.raf = 0;
     if (H.lm) { try { H.lm.close(); } catch { /* */ } H.lm = null; }
+    if (H.pendingLm) { try { H.pendingLm.close(); } catch { /* */ } H.pendingLm = null; }
+    H.vis = null; H.mpTried = false; H.mode = 'local';
     H.g = null; H.parts = []; H.flights = []; H.res = null; H.prevPalm = null; H.fallback = false;
     unmountOverlay(); render();
   }
@@ -145,16 +161,32 @@
     if (!H.fallback && !mount()) return;
     const now = performance.now(); const t = now / 1000;
     let st = null;
-    if (H.lm && H.tile) {
+    // Bascule transparente vers MediaPipe (21 points) quand il est prêt et que la main est au repos.
+    if (H.pendingLm && H.g && H.g.state === 'idle') { H.lm = H.pendingLm; H.pendingLm = null; H.g = window.HeartGesture.createHeartGesture(); H.mode = 'mp'; H.lastState = null; H.prevPalm = null; H.sm = null; }
+    if (H.tile && H.g) {
       const v = H.tile.video;
-      if (v.readyState >= 2 && v.currentTime !== H.last) {
-        H.last = v.currentTime; const ts = Math.max(now, H.lastTs + 1); H.lastTs = ts;
-        try { const res = H.lm.detectForVideo(v, ts); H.res = res && res.landmarks ? res.landmarks : []; } catch { H.res = []; }
-        const hand = window.HeartGesture.pickHand(H.res, H.prevPalm);
-        st = H.g.update(hand, now);
-        H.prevPalm = hand ? window.HeartGesture.palmCenter(hand) : null;
-        H.lastState = st;
-        if (st.event === 'throw') throwHeart(st.intensity, st.from, 'gesture');
+      if (H.mode === 'mp' && H.lm) {
+        if (v.readyState >= 2 && v.currentTime !== H.last) {
+          H.last = v.currentTime; const ts = Math.max(now, H.lastTs + 1); H.lastTs = ts;
+          try { const res = H.lm.detectForVideo(v, ts); H.res = res && res.landmarks ? res.landmarks : []; } catch { H.res = []; }
+          const hand = window.HeartGesture.pickHand(H.res, H.prevPalm);
+          st = H.g.update(hand, now);
+          H.prevPalm = hand ? window.HeartGesture.palmCenter(hand) : null;
+          H.lastState = st;
+          if (st.event === 'throw') throwHeart(st.intensity, st.from, 'gesture');
+        } else st = H.lastState || null;
+      } else if (H.vis && v.readyState >= 2 && v.videoWidth > 0) {
+        if (now - H.lastSample >= 66) { // ~15 fps
+          H.lastSample = now;
+          let d = null; try { H.offCtx.drawImage(v, 0, 0, 96, 128); d = H.offCtx.getImageData(0, 0, 96, 128).data; } catch { /* */ }
+          const r = H.vis.feed(d, now, { hold: H.g.state === 'holding' || H.g.state === 'charging' });
+          if (r.ready) {
+            st = H.g.updateBlob(r.obs, now);
+            H.prevPalm = r.obs ? { x: r.obs.x, y: r.obs.y } : null;
+            H.lastState = st;
+            if (st.event === 'throw') throwHeart(st.intensity, st.from, 'gesture');
+          }
+        } else st = H.lastState || null;
       } else st = H.lastState || null;
     }
     const c = H.canvas; if (!c) return;
@@ -169,13 +201,14 @@
         ctx.save(); ctx.strokeStyle = 'rgba(255,120,180,.9)'; ctx.lineWidth = 4; ctx.shadowColor = '#ff4f9a'; ctx.shadowBlur = 12;
         ctx.beginPath(); ctx.arc(p.x, p.y, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * st.progress); ctx.stroke(); ctx.restore();
         drawHeart(ctx, p.x, p.y, r * 1.2 * st.progress, t, 0.35 + 0.5 * st.progress);
-        hud('charging');
+        hud('charging', 'tap');
       } else if (st.state === 'holding' && st.heart) {
-        const p = map(st.heart); const s = p.unit * 0.2;
+        H.sm = H.sm ? { x: H.sm.x + (st.heart.x - H.sm.x) * 0.4, y: H.sm.y + (st.heart.y - H.sm.y) * 0.4 } : { x: st.heart.x, y: st.heart.y };
+        const p = map(H.sm); const s = p.unit * 0.2;
         if (Math.random() < 0.6) H.parts.push({ x: p.x + (Math.random() - 0.5) * s * 0.6, y: p.y + (Math.random() - 0.5) * s * 0.4, vx: (Math.random() - 0.5) * 30, vy: -20 - Math.random() * 40, life: 1, r: 1.5 + Math.random() * 2.5, c: Math.random() < 0.5 ? '#ffd76a' : '#ff9cc8' });
         drawHeart(ctx, p.x, p.y, s, t);
-        hud('ready');
-      } else if (st.state === 'idle') hud('hint');
+        hud('ready', 'tap');
+      } else if (st.state === 'idle') hud('hint', 'tap');
     }
     // particules + cœurs lancés
     const dt = 1 / 60;
@@ -197,7 +230,7 @@
       const p = from ? map(from) : { x: cw / 2, y: ch * 0.75, unit: Math.min(cw, ch) };
       H.flights.push({ x: p.x, y: p.y, s: p.unit * 0.2, t0: performance.now() });
     }
-    hud('sent', H.fallback); setTimeout(() => { if (!H.on) return; H.shown = ''; if (H.fallback) hud(H.fbKey || 'noAr', true); }, 1600);
+    hud('sent', H.fallback ? true : 'tap'); setTimeout(() => { if (!H.on) return; H.shown = ''; if (H.fallback) hud(H.fbKey || 'noAr', true); }, 1600);
     if (!socket || !H.live) return;
     socket.timeout(8000).emit('live:heart_throw', { id: H.live, intensity: Math.round((intensity || 1) * 100) / 100, gesture: how === 'gesture' }, (err, r) => {
       if (err || !r) return;

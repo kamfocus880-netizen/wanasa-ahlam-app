@@ -32,7 +32,7 @@ function createApp({ pool, jwtSecret, log = console, publicDir = path.join(__dir
     "style-src 'self'",
     "script-src 'self' https://cdn.jsdelivr.net 'wasm-unsafe-eval'",
     "connect-src 'self' ws: wss: https://cdn.jsdelivr.net https://storage.googleapis.com https://odml.pa.googleapis.com data: blob:",
-    "worker-src 'self' blob:",
+    "worker-src 'self' blob: https://cdn.jsdelivr.net",
     "object-src 'none'",
     "base-uri 'self'",
     "frame-ancestors 'none'",

@@ -15,7 +15,9 @@
     velRatio: 1.15,       // ou ×1.15 avec une vitesse d'agrandissement rapide…
     scaleVel: 1.6,        // …de 160 %/s
     pushDy: 0.24,         // ou poussée rapide vers le haut/centre (24 % du cadre)…
+    pushNeedsOut: true,   // MediaPipe : la paume doit sortir de la zone ; le détecteur local (masque tronqué à la zone) le désactive
     pushMs: 350,          // …en moins de 350 ms
+    chargeLostMs: 150,    // main perdue pendant la pose (le détecteur local tolère plus)
     cooldownMs: 2500,     // anti double déclenchement
     smooth: 0.6,          // lissage de la position du cœur (1 = aucun)
   };
@@ -51,18 +53,26 @@
     const S = { state: 'idle', since: 0, seen: 0, baseline: 0, lastSize: 0, lastT: 0, heart: null, lastThrow: -Infinity, trail: [], progress: 0 };
     function toIdle() { S.state = 'idle'; S.heart = null; S.baseline = 0; S.trail = []; S.progress = 0; }
     function update(landmarks, now) {
-      const out = { state: S.state, event: null };
       const lm = valid(landmarks) ? landmarks : null;
+      return step(lm ? { c: palmCenter(lm), size: handSize(lm) } : null, now);
+    }
+    // Observation « amas de pixels » du détecteur local : {x, y, size} (size = racine de la surface couverte).
+    function updateBlob(b, now) {
+      return step(b && Number.isFinite(b.x) && Number.isFinite(b.y) && b.size > 0 ? { c: { x: b.x, y: b.y }, size: b.size } : null, now);
+    }
+    function step(ob, now) {
+      const out = { state: S.state, event: null };
+      const lm = ob;
       if (S.state === 'thrown') {
         if (now - S.lastThrow >= o.cooldownMs) toIdle(); else return snap(out);
       }
       if (!lm) {
-        if (S.state === 'charging' && now - S.seen > 150) toIdle();
+        if (S.state === 'charging' && now - S.seen > o.chargeLostMs) toIdle();
         if (S.state === 'holding' && now - S.seen > o.lostMs) { toIdle(); out.event = 'drop'; }
         return snap(out);
       }
       S.seen = now;
-      const c = palmCenter(lm); const size = handSize(lm);
+      const c = lm.c; const size = lm.size;
       if (S.state === 'idle') {
         if (inZone(c, o.chest)) { S.state = 'charging'; S.since = now; S.progress = 0; }
       } else if (S.state === 'charging') {
@@ -85,7 +95,7 @@
         let why = null;
         if (ratio >= o.throwRatio) why = 'scale';
         else if (ratio >= o.velRatio && vel >= o.scaleVel) why = 'speed';
-        else if (rise >= o.pushDy && !inZone(c, o.chest)) why = 'push';
+        else if (rise >= o.pushDy && (!o.pushNeedsOut || !inZone(c, o.chest))) why = 'push';
         if (why && now - S.lastThrow >= o.cooldownMs) {
           S.lastThrow = now; S.state = 'thrown';
           out.event = 'throw'; out.reason = why; out.intensity = Math.max(0.6, Math.min(2, why === 'push' ? 1 + rise : ratio));
@@ -102,7 +112,7 @@
       S.lastThrow = now; const from = S.heart; S.state = 'thrown'; S.heart = null;
       return { event: 'throw', reason: 'button', intensity: 1, from, state: S.state };
     }
-    return { update, manualThrow, reset: () => { toIdle(); }, get state() { return S.state; }, get heart() { return S.heart; }, options: o };
+    return { update, updateBlob, manualThrow, reset: () => { toIdle(); }, get state() { return S.state; }, get heart() { return S.heart; }, options: o };
   }
   return { DEFAULTS, createHeartGesture, palmCenter, handSize, pickHand, inZone };
 });

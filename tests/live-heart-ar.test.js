@@ -92,7 +92,7 @@ describe('Cœur à la main — machine à états du geste (pure)', () => {
     expect(html).toContain('/heart-gesture.js'); expect(html).toContain('/live-heart-ar.js');
     expect(html).not.toContain('tasks-vision');
     const js = fs.readFileSync(new URL('../public/live-heart-ar.js', import.meta.url), 'utf8');
-    expect(js).toMatch(/await import\(VISION\)/);
+    expect(js).toMatch(/import\(VISION\)/);
     expect(js).toContain('hand_landmarker.task');
     for (const ev of ['live:heart_throw', 'live:heart_shower', 'salon:close']) expect(js).toContain(ev);
   });
@@ -160,3 +160,121 @@ describe('Cœur à la main — Socket.IO live:heart_throw → live:heart_shower'
     await emit(a, 'live:end', { id }); a.close(); b.close(); c.close(); out.close();
   }, 10000);
 });
+
+// ---------- Détecteur local zéro téléchargement + CSP + cadeaux dans le Live ----------
+import HV from '../public/heart-vision.js';
+const VW = 96, VH = 128;
+function frame(rects = [], base = 110, noise = 0, seed = 1) {
+  const d = new Uint8ClampedArray(VW * VH * 4); let s = seed;
+  const rnd = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
+  for (let i = 0; i < VW * VH; i++) { const v = base + (noise ? (rnd() - 0.5) * noise : 0); d[i * 4] = v; d[i * 4 + 1] = v; d[i * 4 + 2] = v; d[i * 4 + 3] = 255; }
+  for (const r of rects) for (let y = r.y; y < r.y + r.s; y++) for (let x = r.x; x < r.x + r.s; x++) { const i = y * VW + x; d[i * 4] = 225; d[i * 4 + 1] = 170; d[i * 4 + 2] = 140; }
+  return d;
+}
+function calibrated() { const v = HV.create(); for (let i = 0; i < 5; i++) v.feed(frame([], 110, 6, i + 1), i * 66); return v; }
+const blob = (v, f, t, hold) => { const r = v.feed(f, t, { hold }); return r.obs; };
+
+describe('Détecteur local (96×128, zéro téléchargement)', () => {
+  it('calibre le fond en ~5 images puis détecte une main entrant dans la zone poitrine', () => {
+    const v = HV.create();
+    for (let i = 0; i < 5; i++) { const r = v.feed(frame([], 110, 6, i + 1), i * 66); expect(r.obs).toBeNull(); expect(r.calibrating).toBe(true); }
+    expect(v.ready).toBe(true);
+    expect(blob(v, frame([], 110, 6, 9), 400)).toBeNull(); // rien devant la caméra
+    const o = blob(v, frame([{ x: 40, y: 80, s: 20 }], 110, 6, 10), 466);
+    expect(o).toBeTruthy();
+    expect(o.x).toBeCloseTo(50 / VW, 1); expect(o.y).toBeCloseTo(90 / VH, 1);
+    expect(o.area).toBeGreaterThan(0.08);
+  });
+  it('mouvement en dehors de la zone poitrine ignoré ; changement global (lumière) → nouvelle référence, pas de faux cœur', () => {
+    const v = calibrated();
+    expect(blob(v, frame([{ x: 40, y: 10, s: 30 }], 110, 6, 4), 400)).toBeNull(); // visage / haut du cadre
+    const r = v.feed(frame([], 200, 6, 5), 500); // flash lumineux global
+    expect(r.obs).toBeNull(); expect(r.rebased).toBe(true);
+    expect(blob(v, frame([], 200, 6, 6), 566)).toBeNull();
+  });
+  it('machine à états : cœur après ~400 ms dans la zone, suit la main, lancer quand la main grossit, cooldown 2,5 s', () => {
+    const v = calibrated(); const g = HG.createHeartGesture({ dwellMs: 400, chargeLostMs: 300 });
+    let t = 1000; const ev = [];
+    const step = (rects) => { t += 66; const st = g.updateBlob(blob(v, frame(rects, 110, 6, t), t, g.state === 'holding' || g.state === 'charging'), t); if (st.event) ev.push(st.event); return st; };
+    expect(step([]).state).toBe('idle');
+    let st; for (let i = 0; i < 4; i++) st = step([{ x: 40, y: 80, s: 20 }]);
+    expect(st.state).toBe('charging');
+    for (let i = 0; i < 4; i++) st = step([{ x: 40, y: 80, s: 20 }]);
+    expect(st.state).toBe('holding'); expect(ev).toContain('grab');
+    const hx = st.heart.x;
+    for (let i = 0; i < 10; i++) st = step([{ x: 50 + i, y: 78, s: 20 }]); // la main glisse vers la droite
+    expect(st.heart.x).toBeGreaterThan(hx + 0.03); expect(st.state).toBe('holding');
+    const grown = step([{ x: 40, y: 66, s: 36 }]); // main tendue vers l'écran : surface ×3
+    expect(grown).toMatchObject({ event: 'throw', state: 'thrown' }); expect(grown.intensity).toBeGreaterThanOrEqual(1.3);
+    const t0 = t;
+    for (let i = 0; i < 20; i++) step([{ x: 40, y: 80, s: 20 }]);
+    expect(t - t0).toBeLessThan(2500); expect(ev.filter((e) => e === 'throw').length).toBe(1);
+    expect(g.manualThrow(t).event).toBeNull(); // cooldown
+  });
+  it('poussée rapide vers le haut → lancer aussi (détecteur local)', () => {
+    const v = calibrated(); const g = HG.createHeartGesture({ dwellMs: 400, chargeLostMs: 300, pushNeedsOut: false, pushDy: 0.2 }); let t = 0; let st; let thrown = null;
+    const step = (rects) => { t += 66; st = g.updateBlob(blob(v, frame(rects, 110, 6, t + 3), t, true), t); if (st.event === 'throw') thrown = st; return st; };
+    for (let i = 0; i < 9; i++) step([{ x: 40, y: 100, s: 20 }]);
+    expect(st.state).toBe('holding');
+    for (let y = 100; y > 30 && !thrown; y -= 8) step([{ x: 40, y, s: 20 }]);
+    expect(thrown).toMatchObject({ event: 'throw' });
+  });
+});
+
+describe('💖 instantané, MediaPipe en arrière-plan silencieux', () => {
+  const js = fs.readFileSync(new URL('../public/live-heart-ar.js', import.meta.url), 'utf8');
+  const enable = js.slice(js.indexOf('async function enable()'), js.indexOf('function startLocal()'));
+  it('enable() démarre la boucle locale AVANT tout chargement MediaPipe, sans pastille « chargement »', () => {
+    expect(enable.indexOf('startLocal()')).toBeGreaterThan(-1);
+    expect(enable.indexOf('requestAnimationFrame(loop)')).toBeLessThan(enable.indexOf('loadMediaPipe(seq)'));
+    expect(enable).not.toMatch(/await import\(VISION\)/);
+    expect(js).not.toMatch(/hud\('loading'/);
+    expect(enable).toContain("hud('hint', 'tap')");
+  });
+  it('MediaPipe : délai de 8 s par étape, GPU puis repli CPU, échec silencieux (pas de toast ni de repli bloquant)', () => {
+    const lm = js.slice(js.indexOf('async function loadMediaPipe'), js.indexOf('function mountFallback'));
+    expect(lm).toMatch(/8000/); expect(lm).toContain("mk('GPU')"); expect(lm).toContain("mk('CPU')");
+    expect(lm).not.toContain('toast('); expect(lm).not.toContain('H.fallback');
+    expect(js).toContain('H.pendingLm'); expect(js).toContain("H.mode = 'mp'");
+  });
+  it('pastille FR/AR immédiate + petit bouton 💖 ; scripts chargés dans le bon ordre ; cache SW v9', () => {
+    expect(js).toContain('✋ Main sur la poitrine → 💖 → Tendez vers l’écran'); expect(js).toContain('✋ ضع يدك على صدرك ← 💖 ← مدّها نحو الشاشة');
+    expect(js).toContain("'💖'");
+    const html = fs.readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
+    const ix = (f) => html.indexOf('/' + f + '.js'); expect(ix('heart-gesture')).toBeLessThan(ix('heart-vision')); expect(ix('heart-vision')).toBeLessThan(ix('live-heart-ar'));
+    const sw = fs.readFileSync(new URL('../public/sw.js', import.meta.url), 'utf8');
+    expect(sw).toContain("watine-v9"); for (const f of ['heart-gesture', 'heart-vision', 'live-heart-ar']) expect(sw).toContain('/' + f + '.js');
+  });
+  it('CSP : WebAssembly + jsDelivr (script/worker) + Google Storage (modèle) + blob: autorisés pour MediaPipe', () => {
+    const src = fs.readFileSync(new URL('../src/app.js', import.meta.url), 'utf8');
+    const csp = src.slice(src.indexOf('const CSP = ['), src.indexOf("].join('; ')"));
+    const dir = (n) => (csp.match(new RegExp('"' + n + ' ([^"]*)"')) || [])[1] || '';
+    expect(dir('script-src')).toContain("'wasm-unsafe-eval'"); expect(dir('script-src')).toContain('https://cdn.jsdelivr.net');
+    expect(dir('connect-src')).toContain('https://cdn.jsdelivr.net'); expect(dir('connect-src')).toContain('https://storage.googleapis.com'); expect(dir('connect-src')).toContain('blob:');
+    expect(dir('worker-src')).toContain('blob:'); expect(dir('worker-src')).toContain('https://cdn.jsdelivr.net');
+  });
+});
+
+describe('🎁 Cadeaux / 🎮 / 🔍 dans le Live', () => {
+  const read = (f) => fs.readFileSync(new URL('../public/' + f, import.meta.url), 'utf8');
+  it('🎁 seul dans le direct : le catalogue s’ouvre quand même (consultation) au lieu d’un toast caché derrière le Live', () => {
+    const salon = read('salon.js'); const sg = salon.slice(salon.indexOf('function sendGift'), salon.indexOf('function giftFx') > 0 ? salon.indexOf('// Effets modernes') : undefined);
+    expect(sg).toContain('browse: true'); expect(sg).not.toMatch(/return W\(\)\.toast\(T\('noViewersGift'\)\)/);
+    const w = read('watine.js'); expect(w).toContain('opts.browse'); expect(w).toContain("showModal()");
+    for (const c of ['flowers', 'skins', 'avatars', 'classic']) expect(w).toContain(c + ': ');
+    const html = read('index.html');
+    for (const id of ['lrGift', 'dlgGifts', 'giftTabs', 'giftGrid', 'lrGames', 'lrDet', 'lrGamePicker', 'lrDetPanel']) expect(html).toContain('id="' + id + '"');
+    expect(html).toMatch(/<dialog id="dlgGifts"[\s\S]*?data-close/);
+    expect(w).toMatch(/#dlgGifts \[data-close\]/);
+  });
+  it('le toast passe au-dessus du Live (z-index) ; les panneaux 🎮 / 🔍 sont dans le Live avec un z-index propre', () => {
+    const css = read('style.css');
+    const z = (sel) => Number((css.match(new RegExp('\\n' + sel.replace(/[.]/g, '\\.') + ' \\{[^}]*?z-index: (\\d+)')) || [])[1]);
+    expect(z('.toast')).toBeGreaterThan(z('.live-room')); expect(z('.lr-game-picker')).toBeGreaterThan(0);
+    expect(read('live-games.js')).toContain('lrGames'); expect(read('live-detect.js')).toContain('lrDet');
+  });
+  it('catalogue serveur : 4 onglets Fleurs / Skins / Avatars / Classiques', () => {
+    const cats = new Set(W.giftCatalog().map((g) => g.cat)); expect([...cats].sort()).toEqual(['avatars', 'classic', 'flowers', 'skins']);
+  });
+});
+
