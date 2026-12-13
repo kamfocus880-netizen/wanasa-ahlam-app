@@ -357,6 +357,7 @@
       if (m.system === 'joined') addChat({ user: m.user, text: T('joined'), system: true });
       else if (m.system === 'game') addChat({ user: m.user, text: T('lgStarted') + ' ' + W().gameName(m.game) + ' 🎮', system: true, kind: 'game' });
       else if (m.system === 'detector') addChat({ user: m.user, text: '🔍 ' + (m.target ? m.target.pseudo : '') + ' ' + T('detChat') + ' ' + (m.verdict === 'lie' ? '🚨 ' + T('detLie') : '✅ ' + T('detTruth')) + ' ' + m.pct + ' %' + (m.question ? ' — « ' + m.question + ' »' : ''), system: true, kind: m.verdict === 'lie' ? 'fine' : 'game' });
+      else if (m.system === 'heart') addChat({ user: m.user, text: W().pick({ fr: 'a envoyé son cœur en direct ! 💖', ar: 'أرسل قلبه مباشرة! 💖' }), system: true, kind: 'game' });
       else if (m.system === 'payback') addChat({ user: m.user, text: T('paysBack') + ' ' + m.total + ' 🪙 ' + T('toViewers') + ' 🚨', system: true, kind: 'fine' });
       else addChat(m);
     });

@@ -617,3 +617,19 @@ body > .float-fx { position: fixed; }
 @keyframes petalFall { to { transform: translateY(110vh) rotate(540deg) translateX(40px); opacity: .2; } }
 .lr-msg.gift-skins strong, .lr-msg.gift-avatars strong { color: #fde68a; }
 @media (max-height: 760px) { .lr-btn { width: 42px; height: 42px; font-size: 1.15rem; } .lr-side { gap: .4rem; } }
+
+/* ---------- Cœur à la main (AR) 💖 ---------- */
+.lr-btn.lr-heart-ar.on { background: linear-gradient(135deg, #ff2d6f, #ff7eb6); box-shadow: 0 0 18px rgba(255, 60, 130, .75); animation: harPulse 1.2s ease-in-out infinite; }
+@keyframes harPulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.08); } }
+.har-canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 3; }
+.har-canvas.mirror { transform: scaleX(-1); }
+.har-hud { position: absolute; left: 50%; bottom: 2.1rem; transform: translateX(-50%); z-index: 4; max-width: calc(100% - 1rem); display: flex; flex-wrap: wrap; gap: .35rem; align-items: center; justify-content: center; text-align: center;
+  background: rgba(20, 6, 30, .62); border: 1px solid rgba(255, 126, 182, .55); border-radius: 999px; padding: .25rem .7rem; font-size: .74rem; font-weight: 700; color: #fff; backdrop-filter: blur(6px); pointer-events: none; }
+.har-hud.ready { border-color: #ff7eb6; box-shadow: 0 0 14px rgba(255, 60, 130, .6); }
+.har-hud.har-float { position: absolute; bottom: 220px; z-index: 9; border-radius: 16px; }
+.har-send { pointer-events: auto; border: 0; border-radius: 999px; padding: .3rem .8rem; font-weight: 800; color: #fff; background: linear-gradient(135deg, #ff2d6f, #ff7eb6); }
+.har-shower { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; z-index: 9998; }
+.har-banner { position: fixed; top: calc(14px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); z-index: 9999; pointer-events: none; max-width: 92vw; text-align: center;
+  padding: .55rem 1.1rem; border-radius: 999px; font-weight: 800; color: #fff; background: linear-gradient(135deg, rgba(255, 45, 111, .92), rgba(168, 85, 247, .92)); box-shadow: 0 8px 30px rgba(255, 45, 111, .5); animation: harIn .45s cubic-bezier(.2, 1.4, .4, 1); transition: opacity .5s, transform .5s; }
+.har-banner.out { opacity: 0; transform: translateX(-50%) translateY(-20px); }
+@keyframes harIn { from { opacity: 0; transform: translateX(-50%) translateY(-24px) scale(.9); } to { opacity: 1; transform: translateX(-50%) translateY(0) scale(1); } }

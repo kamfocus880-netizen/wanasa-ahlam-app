@@ -5,6 +5,8 @@ const W = require('./watine-logic');
 const LG = require('./live-games');
 const DET = require('./live-detector');
 
+const HEART_COOLDOWN_MS = 2500; // anti-spam du cœur lancé en direct (par utilisateur)
+
 function attachWatine(ctx) {
   const { app, io, q, auth, wrap, fail, L, presence, pool } = ctx;
   const opts = ctx.opts || {};
@@ -13,6 +15,7 @@ function attachWatine(ctx) {
   const activity = new W.ActivityClock(opts.now);
   const earnCooldown = { reaction: new W.Cooldown(W.EARN_COOLDOWN_MS.reaction, opts.now), comment: new W.Cooldown(W.EARN_COOLDOWN_MS.comment, opts.now) };
   const gameEarnLimiter = new L.RateLimiter({ max: 40, windowMs: 3600000 });
+  const heartCooldown = new W.Cooldown(opts.heartCooldownMs || HEART_COOLDOWN_MS, opts.now);
   const detCooldown = new W.Cooldown(opts.detectorCooldownMs || DET.DET_COOLDOWN_MS, opts.now);
   const rewardLimiter = new L.RateLimiter({ max: 30, windowMs: 3600000 });
   const momentLimiter = new L.RateLimiter({ max: 12, windowMs: 600000 });
@@ -394,6 +397,19 @@ function attachWatine(ctx) {
       reply({ ok: true, earned: e ? e.pts : 0 });
     }));
 
+    // Cœur à la main (AR) : main sur la poitrine puis tendue vers l'écran → pluie de cœurs chez tout le salon.
+    socket.on('live:heart_throw', guard(async (u, data, reply) => {
+      const l = liveOf(data.id);
+      if (!l || !l.members.has(sid)) return reply({ error: 'live_not_found' });
+      if (!heartCooldown.hit(String(uid)).ok) return reply({ error: 'cooldown' });
+      const p = pub(u) || {};
+      const intensity = Math.max(0.6, Math.min(2, Number(data.intensity) || 1));
+      io.to('live:' + l.id).emit('live:heart_shower', { id: l.id, fromSid: sid, fromId: Number(u.id), fromName: p.pseudo || u.pseudo || '', fromAvatar: p.avatar || null, from: p, ts: Date.now(), intensity: Math.round(intensity * 100) / 100, gesture: !!data.gesture });
+      io.to('live:' + l.id).emit('live:chat', { id: l.id, system: 'heart', user: p, at: new Date().toISOString() });
+      const e = await earn(uid, 'reaction', W.POINTS.reaction);
+      reply({ ok: true, earned: e ? e.pts : 0 });
+    }));
+
     socket.on('live:gift', guard(async (u, data, reply) => {
       const l = liveOf(data.id);
       if (!l || !l.members.has(sid)) return reply({ error: 'live_not_found' });
@@ -529,4 +545,4 @@ function attachWatine(ctx) {
   return { onSocket, stats, lives, earn };
 }
 
-module.exports = { attachWatine };
+module.exports = { attachWatine, HEART_COOLDOWN_MS };
