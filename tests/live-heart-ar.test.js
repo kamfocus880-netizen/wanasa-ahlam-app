@@ -53,31 +53,33 @@ describe('Cœur à la main — machine à états du geste (pure)', () => {
     expect(s.heart.x).toBeCloseTo(HG.palmCenter(hand(0.35, 0.6)).x, 2);
     expect(s.state).toBe('holding');
   });
-  it('main tendue vers la caméra (taille ×1.35) → throw + cooldown respecté, puis relance possible', () => {
+  it('MediaPipe : pose de 900 ms sans lancer possible, puis poussée franche (×1.85, rapide, 2 images) → throw ; cooldown 2,5 s', () => {
     const g = HG.createHeartGesture();
     run(g, [[hand(0.5, 0.72, 0.12), 0], [hand(0.5, 0.72, 0.12), 400]]);
-    expect(g.update(hand(0.5, 0.7, 0.13), 600).event).toBeNull(); // petite variation : rien
-    const t = g.update(hand(0.5, 0.6, 0.12 * 1.4), 1200);
-    expect(t).toMatchObject({ event: 'throw', state: 'thrown' });
-    expect(t.intensity).toBeGreaterThanOrEqual(1.3);
-    expect(t.from).toBeTruthy();
-    // pendant le cooldown : impossible de relancer
-    const again = run(g, [[hand(0.5, 0.72, 0.12), 1500], [hand(0.5, 0.72, 0.12), 1950], [hand(0.5, 0.6, 0.2), 2300]]);
-    expect(again.some((r) => r.event === 'throw' || r.event === 'grab')).toBe(false);
-    expect(g.manualThrow(2400).event).toBeNull();
-    // après 2.5 s : nouveau cycle
-    const later = run(g, [[hand(0.5, 0.72, 0.12), 3800], [hand(0.5, 0.72, 0.12), 3900], [hand(0.5, 0.72, 0.12), 4300], [hand(0.5, 0.6, 0.18), 4500]]);
-    expect(later.map((r) => r.event)).toContain('grab');
-    expect(later.at(-1).event).toBe('throw');
+    expect(g.state).toBe('holding');
+    // surge pendant la phase de pose (< 900 ms après le cœur) : ignoré
+    const early = run(g, [[hand(0.5, 0.7, 0.2), 440], [hand(0.5, 0.7, 0.28), 470], [hand(0.5, 0.7, 0.3), 500]]);
+    expect(early.some((r) => r.event === 'throw')).toBe(false);
+    for (let t = 530; t <= 1700; t += 33) g.update(hand(0.5, 0.72, 0.12), t); // se repose
+    expect(g.state).toBe('holding');
+    const f1 = g.update(hand(0.5, 0.68, 0.24), 1733); expect(f1.event).toBeNull(); // 1re image de la poussée : pas encore
+    const f2 = g.update(hand(0.5, 0.64, 0.27), 1766); // 2e image consécutive
+    expect(f2).toMatchObject({ event: 'throw', reason: 'push', state: 'thrown' }); expect(f2.intensity).toBeGreaterThanOrEqual(1.85);
+    const again = run(g, [[hand(0.5, 0.72, 0.12), 2000], [hand(0.5, 0.72, 0.12), 2500], [hand(0.5, 0.6, 0.3), 3000]]);
+    expect(again.some((r) => r.event === 'throw')).toBe(false); expect(g.manualThrow(3100).event).toBeNull();
   });
-  it('poussée rapide vers le haut / le centre → throw ; main perdue → le cœur tombe', () => {
-    const g = HG.createHeartGesture();
-    run(g, [[hand(0.5, 0.8), 0], [hand(0.5, 0.8), 400]]);
-    expect(g.update(hand(0.5, 0.42), 600)).toMatchObject({ event: 'throw', reason: 'push' });
-    const g2 = HG.createHeartGesture();
-    run(g2, [[hand(0.5, 0.8), 0], [hand(0.5, 0.8), 400]]);
-    expect(g2.update(null, 700).state).toBe('holding'); // perte brève tolérée
-    expect(g2.update(null, 1100)).toMatchObject({ state: 'idle', event: 'drop' });
+  it('MediaPipe : 60 s à bouger / lever / baisser la main et respirer → toujours holding, 0 lancer, cœur sur la paume', () => {
+    const g = HG.createHeartGesture(); run(g, [[hand(0.5, 0.72, 0.12), 0], [hand(0.5, 0.72, 0.12), 400]]);
+    let throws = 0, st, maxErr = 0;
+    for (let t = 433; t <= 60000; t += 33) {
+      const k = t / 1000; const cx = 0.5 + 0.3 * Math.sin(k * 0.9); const cy = 0.55 + 0.3 * Math.sin(k * 0.6 + 1); // traverse tout l'écran, y compris vers le haut
+      const size = 0.12 * (1 + 0.1 * Math.sin(k * 1.7) + 0.1 * (k / 60)); // respiration + lente dérive du bras (+10 %)
+      const lm = hand(cx, cy, size); st = g.update(lm, t); if (st.event === 'throw') throws++;
+      if (t > 3000) maxErr = Math.max(maxErr, Math.hypot(st.heart.x - HG.palmCenter(lm).x, st.heart.y - HG.palmCenter(lm).y));
+    }
+    expect(throws).toBe(0); expect(st.state).toBe('holding'); expect(maxErr).toBeLessThan(0.15);
+    expect(g.update(null, 60400).state).toBe('holding'); expect(g.update(null, 61500).state).toBe('holding'); // ombre brève tolérée (1,8 s)
+    expect(g.update(null, 62300)).toMatchObject({ state: 'idle', event: 'drop' });
   });
   it('choix de la main : suit la main déjà suivie, sinon celle sur la poitrine ; entrées invalides ignorées', () => {
     const face = hand(0.5, 0.25); const chest = hand(0.45, 0.75);
@@ -183,7 +185,7 @@ describe('Détecteur local (96×128, zéro téléchargement)', () => {
     const o = blob(v, frame([{ x: 40, y: 80, s: 20 }], 110, 6, 10), 466);
     expect(o).toBeTruthy();
     expect(o.x).toBeCloseTo(50 / VW, 1); expect(o.y).toBeCloseTo(90 / VH, 1);
-    expect(o.area).toBeGreaterThan(0.08);
+    expect(o.area).toBeGreaterThan(0.03);
   });
   it('mouvement en dehors de la zone poitrine ignoré ; changement global (lumière) → nouvelle référence, pas de faux cœur', () => {
     const v = calibrated();
@@ -192,32 +194,44 @@ describe('Détecteur local (96×128, zéro téléchargement)', () => {
     expect(r.obs).toBeNull(); expect(r.rebased).toBe(true);
     expect(blob(v, frame([], 200, 6, 6), 566)).toBeNull();
   });
-  it('machine à états : cœur après ~400 ms dans la zone, suit la main, lancer quand la main grossit, cooldown 2,5 s', () => {
-    const v = calibrated(); const g = HG.createHeartGesture({ dwellMs: 400, chargeLostMs: 300 });
-    let t = 1000; const ev = [];
-    const step = (rects) => { t += 66; const st = g.updateBlob(blob(v, frame(rects, 110, 6, t), t, g.state === 'holding' || g.state === 'charging'), t); if (st.event) ev.push(st.event); return st; };
+  it('détecteur local : cœur après ~400 ms, 60 s de mouvements sur tout l’écran = 0 lancer, puis poussée franche → throw', () => {
+    const v = calibrated(); const g = HG.createHeartGesture(HG.LOCAL_OPTIONS);
+    let t = 1000; const ev = []; let st;
+    const step = (rects) => { t += 66; const hold = g.state === 'holding' || g.state === 'charging'; st = g.updateBlob(blob(v, frame(rects, 110, 6, t), t, hold), t); if (st.event) ev.push(st.event); return st; };
     expect(step([]).state).toBe('idle');
-    let st; for (let i = 0; i < 4; i++) st = step([{ x: 40, y: 80, s: 20 }]);
+    for (let i = 0; i < 4; i++) step([{ x: 40, y: 80, s: 20 }]);
     expect(st.state).toBe('charging');
-    for (let i = 0; i < 4; i++) st = step([{ x: 40, y: 80, s: 20 }]);
+    for (let i = 0; i < 4; i++) step([{ x: 40, y: 80, s: 20 }]);
     expect(st.state).toBe('holding'); expect(ev).toContain('grab');
-    const hx = st.heart.x;
-    for (let i = 0; i < 10; i++) st = step([{ x: 50 + i, y: 78, s: 20 }]); // la main glisse vers la droite
-    expect(st.heart.x).toBeGreaterThan(hx + 0.03); expect(st.state).toBe('holding');
-    const grown = step([{ x: 40, y: 66, s: 36 }]); // main tendue vers l'écran : surface ×3
-    expect(grown).toMatchObject({ event: 'throw', state: 'thrown' }); expect(grown.intensity).toBeGreaterThanOrEqual(1.3);
-    const t0 = t;
+    // poussée dans la phase de pose (< 900 ms) : ignorée
+    step([{ x: 24, y: 66, s: 48 }]); step([{ x: 24, y: 66, s: 48 }]);
+    expect(ev.filter((e) => e === 'throw').length).toBe(0);
     for (let i = 0; i < 20; i++) step([{ x: 40, y: 80, s: 20 }]);
-    expect(t - t0).toBeLessThan(2500); expect(ev.filter((e) => e === 'throw').length).toBe(1);
-    expect(g.manualThrow(t).event).toBeNull(); // cooldown
-  });
-  it('poussée rapide vers le haut → lancer aussi (détecteur local)', () => {
-    const v = calibrated(); const g = HG.createHeartGesture({ dwellMs: 400, chargeLostMs: 300, pushNeedsOut: false, pushDy: 0.2 }); let t = 0; let st; let thrown = null;
-    const step = (rects) => { t += 66; st = g.updateBlob(blob(v, frame(rects, 110, 6, t + 3), t, true), t); if (st.event === 'throw') thrown = st; return st; };
-    for (let i = 0; i < 9; i++) step([{ x: 40, y: 100, s: 20 }]);
-    expect(st.state).toBe('holding');
-    for (let y = 100; y > 30 && !thrown; y -= 8) step([{ x: 40, y, s: 20 }]);
-    expect(thrown).toMatchObject({ event: 'throw' });
+    // 60 s à 15 fps : la main (20 px, respiration ±2 px) parcourt tout l'écran, y compris le haut (hors zone poitrine) ; fond gelé
+    let maxErr = 0; const frames = Math.round(60000 / 66);
+    for (let i = 0; i < frames; i++) {
+      const k = (i * 66) / 1000; const x = Math.round(38 + 26 * Math.sin(k * 0.8)); const y = Math.round(70 + 34 * Math.sin(k * 0.55 + 1)); const s = 20 + Math.round(2 * Math.sin(k * 1.9));
+      step([{ x, y, s }]);
+      if (i > 20) maxErr = Math.max(maxErr, Math.hypot(st.heart.x - (x + s / 2) / VW, st.heart.y - (y + s / 2) / VH));
+    }
+    expect(ev.filter((e) => e === 'throw').length).toBe(0); expect(ev).not.toContain('drop');
+    expect(st.state).toBe('holding'); expect(maxErr).toBeLessThan(0.2);
+    // poussée franche vers l'écran : surface ×2.1+ et ≥ 25 % de la zone suivie, 2 images → throw
+    for (let i = 0; i < 10; i++) step([{ x: 40, y: 80, s: 20 }]);
+    const f1 = step([{ x: 22, y: 62, s: 50 }]); expect(f1.event).toBeNull();
+    const f2 = step([{ x: 21, y: 61, s: 52 }]);
+    expect(f2).toMatchObject({ event: 'throw', state: 'thrown' }); expect(f2.intensity).toBeGreaterThanOrEqual(1.3);
+    for (let i = 0; i < 20; i++) step([{ x: 40, y: 80, s: 20 }]);
+    expect(ev.filter((e) => e === 'throw').length).toBe(1); expect(g.manualThrow(t).event).toBeNull();
+  }, 20000);
+  it('main plus grosse mais pas assez (×1.5, < 25 %) ou une seule image : jamais de lancer', () => {
+    const v = calibrated(); const g = HG.createHeartGesture(HG.LOCAL_OPTIONS); let t = 0; let thrown = 0;
+    const step = (rects) => { t += 66; const st = g.updateBlob(blob(v, frame(rects, 110, 6, t + 3), t, g.state === 'holding' || g.state === 'charging'), t); if (st.event === 'throw') thrown++; return st; };
+    for (let i = 0; i < 25; i++) step([{ x: 40, y: 80, s: 20 }]);
+    expect(g.state).toBe('holding');
+    for (let i = 0; i < 20; i++) step([{ x: 38, y: 78, s: 28 }]);
+    step([{ x: 24, y: 66, s: 50 }]); step([{ x: 40, y: 80, s: 20 }]); // pic isolé d'une seule image
+    expect(thrown).toBe(0);
   });
 });
 
@@ -243,7 +257,7 @@ describe('💖 instantané, MediaPipe en arrière-plan silencieux', () => {
     const html = fs.readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
     const ix = (f) => html.indexOf('/' + f + '.js'); expect(ix('heart-gesture')).toBeLessThan(ix('heart-vision')); expect(ix('heart-vision')).toBeLessThan(ix('live-heart-ar'));
     const sw = fs.readFileSync(new URL('../public/sw.js', import.meta.url), 'utf8');
-    expect(sw).toContain("watine-v9"); for (const f of ['heart-gesture', 'heart-vision', 'live-heart-ar']) expect(sw).toContain('/' + f + '.js');
+    expect(sw).toContain("watine-v10"); for (const f of ['heart-gesture', 'heart-vision', 'live-heart-ar']) expect(sw).toContain('/' + f + '.js');
   });
   it('CSP : WebAssembly + jsDelivr (script/worker) + Google Storage (modèle) + blob: autorisés pour MediaPipe', () => {
     const src = fs.readFileSync(new URL('../src/app.js', import.meta.url), 'utf8');

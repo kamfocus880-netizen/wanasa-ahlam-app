@@ -10,17 +10,22 @@
   const DEFAULTS = {
     chest: { x0: 0.22, x1: 0.78, y0: 0.52, y1: 0.92 }, // zone poitrine (bas-milieu du cadre)
     dwellMs: 350,         // main posée ~350 ms → cœur
-    lostMs: 600,          // main perdue plus longtemps → le cœur disparaît
-    throwRatio: 1.3,      // taille apparente ×1.3 par rapport à la prise → lancer
-    velRatio: 1.15,       // ou ×1.15 avec une vitesse d'agrandissement rapide…
-    scaleVel: 1.6,        // …de 160 %/s
-    pushDy: 0.24,         // ou poussée rapide vers le haut/centre (24 % du cadre)…
-    pushNeedsOut: true,   // MediaPipe : la paume doit sortir de la zone ; le détecteur local (masque tronqué à la zone) le désactive
-    pushMs: 350,          // …en moins de 350 ms
-    chargeLostMs: 150,    // main perdue pendant la pose (le détecteur local tolère plus)
+    chargeLostMs: 150,    // main perdue pendant la pose
+    lostMs: 1800,         // main perdue plus longtemps pendant holding → le cœur disparaît (ombres / pauses tolérées)
+    minHoldMs: 900,       // après l'apparition le cœur se « pose » dans la paume : aucun lancer possible
+    throwRatio: 1.85,     // lancer : taille ×1.85 par rapport à la taille posée (stabilisée)…
+    rapidRatio: 1.35,     // …atteinte vite (×1.35 sur la fenêtre rapidMs)…
+    rapidMs: 350,         // …fenêtre de mesure de la poussée
+    confirmFrames: 2,     // …sur 2 images consécutives (anti bruit)
+    minAbs: 0,            // taille absolue minimale pour le lancer (détecteur local : 25 % de la zone suivie)
+    closeAbs: 0.44,       // OU main collée à l'objectif (taille ≥ 0.44) avec croissance positive (0 = désactivé)
+    closeGrow: 1.15,
+    settleMs: 1500,       // constante de temps de la taille de référence : la lente dérive du bras ne lance jamais
     cooldownMs: 2500,     // anti double déclenchement
     smooth: 0.6,          // lissage de la position du cœur (1 = aucun)
   };
+  // Détecteur local (amas de pixels, taille = surface normalisée) : poussée franche = surface ×2.1 et ≥ 25 % de la zone suivie.
+  const LOCAL_OPTIONS = { chest: { x0: 0.15, x1: 0.85, y0: 0.52, y1: 0.95 }, dwellMs: 400, chargeLostMs: 300, lostMs: 1800, throwRatio: 2.1, rapidRatio: 1.4, minAbs: 0.25, closeAbs: 0 };
   const PALM = [0, 5, 9, 13, 17];
   const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
   function palmCenter(lm) {
@@ -50,15 +55,15 @@
   function createHeartGesture(options) {
     const o = Object.assign({}, DEFAULTS, options || {});
     o.chest = Object.assign({}, DEFAULTS.chest, (options && options.chest) || {});
-    const S = { state: 'idle', since: 0, seen: 0, baseline: 0, lastSize: 0, lastT: 0, heart: null, lastThrow: -Infinity, trail: [], progress: 0 };
-    function toIdle() { S.state = 'idle'; S.heart = null; S.baseline = 0; S.trail = []; S.progress = 0; }
+    const S = { state: 'idle', since: 0, seen: 0, baseline: 0, lastT: 0, heldAt: 0, heart: null, lastThrow: -Infinity, sizes: [], surge: 0, progress: 0 };
+    function toIdle() { S.state = 'idle'; S.heart = null; S.baseline = 0; S.sizes = []; S.surge = 0; S.progress = 0; }
     function update(landmarks, now) {
       const lm = valid(landmarks) ? landmarks : null;
       return step(lm ? { c: palmCenter(lm), size: handSize(lm) } : null, now);
     }
-    // Observation « amas de pixels » du détecteur local : {x, y, size} (size = racine de la surface couverte).
+    // Observation « amas de pixels » du détecteur local : {x, y, size} (area = surface couverte, fraction de la zone suivie).
     function updateBlob(b, now) {
-      return step(b && Number.isFinite(b.x) && Number.isFinite(b.y) && b.size > 0 ? { c: { x: b.x, y: b.y }, size: b.size } : null, now);
+      return step(b && Number.isFinite(b.x) && Number.isFinite(b.y) && b.area > 0 ? { c: { x: b.x, y: b.y }, size: b.area } : null, now);
     }
     function step(ob, now) {
       const out = { state: S.state, event: null };
@@ -80,29 +85,29 @@
         else {
           S.progress = Math.min(1, (now - S.since) / o.dwellMs);
           if (now - S.since >= o.dwellMs) {
-            S.state = 'holding'; S.baseline = size; S.heart = { x: c.x, y: c.y }; S.trail = [{ t: now, y: c.y }];
-            S.lastSize = size; S.lastT = now; out.event = 'grab';
+            S.state = 'holding'; S.baseline = size; S.heart = { x: c.x, y: c.y }; S.sizes = [{ t: now, s: size }]; S.surge = 0;
+            S.heldAt = now; S.lastT = now; out.event = 'grab';
           }
         }
       } else if (S.state === 'holding') {
         const k = o.smooth;
         S.heart = { x: S.heart.x + (c.x - S.heart.x) * k, y: S.heart.y + (c.y - S.heart.y) * k };
-        const dt = Math.max(1, now - S.lastT) / 1000;
-        const vel = (size - S.lastSize) / S.baseline / dt; // agrandissement relatif par seconde
-        const ratio = size / S.baseline;
-        S.trail.push({ t: now, y: c.y }); while (S.trail.length && now - S.trail[0].t > o.pushMs) S.trail.shift();
-        const rise = S.trail.length ? Math.max(...S.trail.map((p) => p.y)) - c.y : 0;
-        let why = null;
-        if (ratio >= o.throwRatio) why = 'scale';
-        else if (ratio >= o.velRatio && vel >= o.scaleVel) why = 'speed';
-        else if (rise >= o.pushDy && (!o.pushNeedsOut || !inZone(c, o.chest))) why = 'push';
-        if (why && now - S.lastThrow >= o.cooldownMs) {
-          S.lastThrow = now; S.state = 'thrown';
-          out.event = 'throw'; out.reason = why; out.intensity = Math.max(0.6, Math.min(2, why === 'push' ? 1 + rise : ratio));
-          out.from = { x: S.heart.x, y: S.heart.y }; S.heart = null;
+        const dt = Math.max(1, now - S.lastT); S.lastT = now;
+        S.sizes.push({ t: now, s: size }); while (S.sizes.length > 1 && now - S.sizes[0].t > o.rapidMs) S.sizes.shift();
+        const winMin = Math.min(...S.sizes.map((p) => p.s)) || size; const rapid = size / winMin; const ratio = size / S.baseline;
+        // Lancer UNIQUEMENT sur une poussée franche vers l'objectif, confirmée sur plusieurs images, après la phase de pose.
+        let cand = false;
+        if (now - S.heldAt >= o.minHoldMs) {
+          const big = ratio >= o.throwRatio && rapid >= o.rapidRatio && size >= o.minAbs;
+          const close = o.closeAbs > 0 && size >= o.closeAbs && rapid >= o.closeGrow;
+          cand = big || close;
         }
-        if (size < S.baseline) S.baseline = S.baseline * 0.8 + size * 0.2; // la main recule : nouvelle référence
-        S.lastSize = size; S.lastT = now;
+        S.surge = cand ? S.surge + 1 : 0;
+        if (S.surge >= o.confirmFrames && now - S.lastThrow >= o.cooldownMs) {
+          S.lastThrow = now; S.state = 'thrown';
+          out.event = 'throw'; out.reason = 'push'; out.intensity = Math.max(0.6, Math.min(2, ratio));
+          out.from = { x: S.heart.x, y: S.heart.y }; S.heart = null; S.surge = 0;
+        } else if (ratio < 1.25) S.baseline += (size - S.baseline) * Math.min(1, dt / o.settleMs); // référence glissante : suit la lente dérive naturelle du bras
       }
       return snap(out);
     }
@@ -114,5 +119,5 @@
     }
     return { update, updateBlob, manualThrow, reset: () => { toIdle(); }, get state() { return S.state; }, get heart() { return S.heart; }, options: o };
   }
-  return { DEFAULTS, createHeartGesture, palmCenter, handSize, pickHand, inZone };
+  return { DEFAULTS, LOCAL_OPTIONS, createHeartGesture, palmCenter, handSize, pickHand, inZone };
 });

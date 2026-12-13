@@ -111,7 +111,7 @@
     loadMediaPipe(seq);
   }
   function startLocal() {
-    H.g = window.HeartGesture.createHeartGesture({ chest: { x0: 0.15, x1: 0.85, y0: 0.52, y1: 0.95 }, dwellMs: 400, chargeLostMs: 300, lostMs: 700, pushNeedsOut: false, pushDy: 0.2 });
+    H.g = window.HeartGesture.createHeartGesture(window.HeartGesture.LOCAL_OPTIONS);
     H.vis = window.HeartVision ? window.HeartVision.create() : null;
     if (!H.off) { H.off = document.createElement('canvas'); H.off.width = 96; H.off.height = 128; H.offCtx = H.off.getContext('2d', { willReadFrequently: true }); }
     H.mode = 'local'; H.lastState = null; H.prevPalm = null; H.sm = null; H.lastSample = 0;
