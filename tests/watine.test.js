@@ -49,4 +49,21 @@ describe('Watine — économie & jeux', () => {
     expect(W.avMime(W.sniffAV(mp4), 'video/mp4')).toBe('video/mp4');
     expect(W.sniffAV(Buffer.from('hello world!!'))).toBeNull();
   });
+  it('amende mensonge : plafond, répartition, priorité donateurs', () => {
+    expect(W.computePayback(30, 100, [2, 3, 4])).toEqual({ total: 30, shares: [{ uid: 2, coins: 10 }, { uid: 3, coins: 10 }, { uid: 4, coins: 10 }] });
+    expect(W.computePayback(30, 7, [2, 3])).toEqual({ total: 7, shares: [{ uid: 2, coins: 4 }, { uid: 3, coins: 3 }] });
+    expect(W.computePayback(30, 0, [2, 3])).toEqual({ total: 0, shares: [] });
+    expect(W.computePayback(30, -5, [2])).toEqual({ total: 0, shares: [] });
+    expect(W.computePayback(2, 100, [2, 3, 4, 5]).shares).toEqual([{ uid: 2, coins: 1 }, { uid: 3, coins: 1 }]);
+    expect(W.computePayback(30, 100, [2, 3, 4], [4, 9]).shares).toEqual([{ uid: 4, coins: 30 }]);
+    expect(W.computePayback(30, 100, [])).toEqual({ total: 0, shares: [] });
+    expect(W.stakeFor(50)).toBe(50);
+    expect(W.stakeFor(999)).toBe(W.LIE_DEFAULT_STAKE);
+  });
+  it('cooldown 12 s par utilisateur', () => {
+    let t = 0; const c = new W.Cooldown(12000, () => t);
+    expect(c.hit('u1').ok).toBe(true);
+    t = 5000; expect(c.hit('u1').ok).toBe(false); expect(c.hit('u2').ok).toBe(true);
+    t = 12001; expect(c.hit('u1').ok).toBe(true);
+  });
 });

@@ -137,3 +137,42 @@ module.exports = {
   levelFor, giftTransfer, rewardFor, spinWheel, wheelCost, isoDay, dailyAvailable,
   validateMoment, validateComment, validateLiveText, sniffAV, avMime,
 };
+
+// ---------- Salon Direct : « Tu mens → tu paies en retour » ----------
+const LIE_STAKES = [20, 30, 50, 100];
+const LIE_DEFAULT_STAKE = 30;
+const LIE_COOLDOWN_MS = 12000;
+const stakeFor = (v) => (LIE_STAKES.includes(Number(v)) ? Number(v) : LIE_DEFAULT_STAKE);
+
+// Répartit l'amende : plafonnée au solde du menteur (jamais négatif), d'abord aux derniers
+// donateurs du menteur s'il y en a, sinon à parts égales entre les spectateurs (≥ 1 pièce chacun).
+function computePayback(stake, liarCoins, recipients, recentGivers = []) {
+  const pot = Math.max(0, Math.min(Math.floor(Number(stake) || 0), Math.floor(Number(liarCoins) || 0)));
+  const uniq = [...new Set(recipients.map(Number))];
+  if (!pot || !uniq.length) return { total: 0, shares: [] };
+  const givers = [...new Set(recentGivers.map(Number))].filter((u) => uniq.includes(u));
+  const order = givers.length ? givers : uniq;
+  const n = Math.min(order.length, pot);
+  const base = Math.floor(pot / n);
+  let rest = pot - base * n;
+  const shares = order.slice(0, n).map((uid) => ({ uid, coins: base + (rest-- > 0 ? 1 : 0) }));
+  return { total: pot, shares };
+}
+
+class Cooldown {
+  constructor(ms, now = () => Date.now()) { this.ms = ms; this.now = now; this.last = new Map(); }
+  hit(key) {
+    const t = this.now(); const prev = this.last.get(key);
+    if (prev !== undefined && t - prev < this.ms) return { ok: false, retryMs: this.ms - (t - prev) };
+    this.last.set(key, t);
+    if (this.last.size > 20000) for (const [k, v] of this.last) if (t - v >= this.ms) this.last.delete(k);
+    return { ok: true };
+  }
+}
+module.exports.LIE_STAKES = LIE_STAKES;
+module.exports.LIE_DEFAULT_STAKE = LIE_DEFAULT_STAKE;
+module.exports.LIE_COOLDOWN_MS = LIE_COOLDOWN_MS;
+module.exports.stakeFor = stakeFor;
+module.exports.computePayback = computePayback;
+module.exports.Cooldown = Cooldown;
+

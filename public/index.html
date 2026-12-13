@@ -92,6 +92,8 @@
       <div class="glass card live-start">
         <h2>📡 <span data-w="live"></span></h2>
         <input id="lTitle" class="search" maxlength="60" />
+        <label class="stake-row small"><span data-w="stakeLabel"></span>
+          <select id="lStake"><option value="20">20 🪙</option><option value="30" selected>30 🪙</option><option value="50">50 🪙</option><option value="100">100 🪙</option></select></label>
         <button class="btn primary wide" id="lStart" type="button" data-w="startLive"></button>
         <a class="btn detector wide" href="/detecteur">🕵️ <span data-w="detector"></span></a>
       </div>
@@ -129,26 +131,29 @@
     </nav>
   </div>
 
-  <!-- ===== Salon Direct ===== -->
+  <!-- ===== Salon Direct v2 (vidéo mutuelle) ===== -->
   <div id="liveRoom" class="live-room" hidden>
-    <div class="lr-stage" id="lrStage">
-      <video id="lrVideo" playsinline autoplay></video>
-      <div class="lr-fx" id="lrFx"></div>
-    </div>
     <div class="lr-top">
       <span class="live-badge">LIVE</span>
       <div class="lr-meta"><strong id="lrTitle"></strong><span id="lrHost" class="small"></span></div>
-      <span class="pill dark" id="lrViewers">👁 0</span>
-      <span class="pill dark" id="lrGiftTotal">🎁 0</span>
       <button class="btn danger-solid" id="lrEnd" type="button"></button>
     </div>
-    <p class="lr-status" id="lrStatus"></p>
-    <div class="lr-lie" id="lrLieBar" hidden><span>🕵️</span><div class="lr-lie-bar"><div id="lrLieFill"></div></div><span id="lrLieState"></span></div>
+    <div class="lr-counters">
+      <span class="pill dark" id="lrViewers">👥 0</span>
+      <span class="pill dark" id="lrGiftTotal" title="Cadeaux reçus">🎁 0</span>
+      <span class="pill dark fine" id="lrFines" title="Amendes mensonges payées">🚨 0</span>
+      <span class="pill dark" id="lrStake" title="Amende par mensonge">💰 30</span>
+    </div>
+    <div class="lr-grid" id="lrGrid"></div>
+    <p class="lr-empty" id="lrEmpty" hidden>📷</p>
+    <div class="lr-fx" id="lrFx"></div>
+    <button type="button" class="btn primary lr-cam-cta" id="lrCamCta">📷 <span data-w="camStart"></span></button>
     <div class="lr-side">
-      <button type="button" class="lr-btn host-only" id="lrLieToggle" title="Détecteur de mensonge">🕵️</button>
-      <button type="button" class="lr-btn host-only" id="lrCam" title="Caméra">🔄</button>
-      <button type="button" class="lr-btn host-only" id="lrMic" title="Micro">🎤</button>
-      <button type="button" class="lr-btn viewer-only" id="lrGift" title="Cadeaux">🎁</button>
+      <button type="button" class="lr-btn" id="lrCamToggle" title="Caméra">📷</button>
+      <button type="button" class="lr-btn" id="lrLieToggle" title="Détecteur de mensonge">🕵️</button>
+      <button type="button" class="lr-btn" id="lrCam" title="Changer de caméra">🔄</button>
+      <button type="button" class="lr-btn" id="lrMic" title="Micro">🎤</button>
+      <button type="button" class="lr-btn" id="lrGift" title="Cadeaux">🎁</button>
       <button type="button" class="lr-btn" id="lrHeart" title="J'aime">❤️</button>
     </div>
     <div class="lr-bottom">
@@ -264,6 +269,7 @@
   <script src="/socket.io/socket.io.js"></script>
   <script src="/i18n.js"></script>
   <script src="/app.js"></script>
+  <script src="/salon.js"></script>
   <script src="/watine.js"></script>
 </body>
 </html>

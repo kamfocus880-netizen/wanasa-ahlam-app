@@ -13,7 +13,7 @@ function createApp({ pool, jwtSecret, log = console, publicDir = path.join(__dir
   if (!jwtSecret || jwtSecret.length < 32) throw new Error('JWT_SECRET missing or too short');
   const app = express();
   const server = http.createServer(app);
-  const io = new Server(server, { maxHttpBufferSize: 64 * 1024, cors: { origin: false } });
+  const io = new Server(server, { maxHttpBufferSize: 96 * 1024, cors: { origin: false } });
   const presence = new L.Presence();
   const msgLimiter = new L.RateLimiter({ max: 6, windowMs: 6000, ...(rate.msg || {}) });
   const msgMinuteLimiter = new L.RateLimiter({ max: 40, windowMs: 60000 });
@@ -437,7 +437,7 @@ function createApp({ pool, jwtSecret, log = console, publicDir = path.join(__dir
   }));
 
   // ---------- Watine : jeux, moments, cadeaux, Salon Direct ----------
-  const watine = attachWatine({ app, io, q, auth, wrap, fail, L, presence });
+  const watine = attachWatine({ app, io, q, auth, wrap, fail, L, presence, pool });
 
   // ---------- Watine — Détecteur de mensonge (page autonome) ----------
   const sendDetector = (req, res) => {

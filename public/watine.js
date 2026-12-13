@@ -18,7 +18,7 @@
       comments: 'Commentaires', comment: 'Commenter…', noMoments: 'Aucun moment pour l’instant. Sois le premier !', del: 'Supprimer',
       iaHello: 'Salut ! Je suis Watine IA 🌙 Demande-moi une blague, une citation, un défi, un jeu ou un conseil.', iaPh: 'Parle à Watine IA…',
       camErr: 'Caméra indisponible : ', connecting: 'Connexion vidéo…', hostCam: 'Ta caméra est en direct', liveFull: 'Ce direct est complet.',
-      giftReceived: 'Tu as reçu', more: 'Voir plus', wheelFree: 'Tour gratuit !', wheelCost: 'Tour : 20 🪙', spin: 'Tourner',
+      giftReceived: 'Tu as reçu', you: 'toi', needCam: 'Active d’abord ta caméra 📷', camStart: 'Activer ma caméra / Monter en direct', camStop: 'Couper ma caméra', paysBack: 'paie', toViewers: 'en retour aux spectateurs !', paidYou: 't’a payé (mensonge détecté)', stakeLabel: 'Amende par mensonge détecté :', detector: 'Détecteur de mensonge', more: 'Voir plus', wheelFree: 'Tour gratuit !', wheelCost: 'Tour : 20 🪙', spin: 'Tourner',
     },
     ar: {
       home: 'الرئيسية', live: 'مباشر', games: 'ألعاب', moments: 'لحظات', messages: 'الرسائل',
@@ -32,7 +32,7 @@
       comments: 'تعليقات', comment: 'اكتب تعليقًا…', noMoments: 'لا توجد لحظات بعد. كن الأول!', del: 'حذف',
       iaHello: 'أهلاً! أنا واتين IA 🌙 اطلب مني نكتة، حكمة، تحديًا، لعبة أو نصيحة.', iaPh: 'تحدث مع واتين IA…',
       camErr: 'الكاميرا غير متاحة: ', connecting: 'جارٍ الاتصال بالفيديو…', hostCam: 'كاميرتك على الهواء', liveFull: 'هذا البث ممتلئ.',
-      giftReceived: 'وصلتك هدية', more: 'المزيد', wheelFree: 'لفة مجانية!', wheelCost: 'اللفة: 20 🪙', spin: 'أدر العجلة',
+      giftReceived: 'وصلتك هدية', you: 'أنت', needCam: 'شغّل الكاميرا أولاً 📷', camStart: 'شغّل كاميرتي / انضم للبث', camStop: 'إيقاف الكاميرا', paysBack: 'يدفع', toViewers: 'للمشاهدين!', paidYou: 'دفع لك (كذبة مكتشفة)', stakeLabel: 'غرامة كل كذبة:', detector: 'كاشف الكذب', more: 'المزيد', wheelFree: 'لفة مجانية!', wheelCost: 'اللفة: 20 🪙', spin: 'أدر العجلة',
     },
   };
   const lang = () => (WA() && WA().S.lang) || localStorage.getItem('wa_lang') || 'ar';
@@ -145,10 +145,12 @@
   const ICE = { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }] };
   function liveCard(l) {
     const c = el('button', 'live-card glass'); c.type = 'button';
-    const top = el('div', 'live-card-top'); top.append(el('span', 'live-badge', 'LIVE'), el('span', 'pill', '👁 ' + l.viewers));
+    const top = el('div', 'live-card-top'); top.append(el('span', 'live-badge', 'LIVE'), el('span', 'pill', '👥 ' + (l.members || l.viewers + 1)));
     if (l.lie) top.appendChild(el('span', 'pill', '🕵️'));
+    if (l.fines) top.appendChild(el('span', 'pill', '🚨 ' + l.fines));
+    top.appendChild(el('span', 'pill', '💰 ' + (l.stake || 30)));
     c.append(top, el('strong', '', l.title), el('span', 'muted small', l.host.pseudo + (l.gifts ? ' · 🎁 ' + l.gifts : '')));
-    c.addEventListener('click', () => joinLive(l));
+    c.addEventListener('click', () => window.Salon.join(l));
     return c;
   }
   function renderLiveList() {
@@ -159,94 +161,6 @@
   }
   function onLiveList(list) { st.lives = list || []; if (st.tab === 'live') renderLiveList(); if (st.tab === 'home') { renderHomeLives(); renderHomeStats(); } }
 
-  function openRoomUI(live, host) {
-    const R = $('#liveRoom');
-    st.live = { id: live.id, host, live, pcs: new Map(), stream: null, pc: null, lie: null, facing: 'user' };
-    R.hidden = false; document.body.classList.add('no-scroll');
-    $('#lrTitle').textContent = live.title; $('#lrHost').textContent = live.host.pseudo;
-    $('#lrViewers').textContent = '👁 ' + live.viewers;
-    $('#lrChat').textContent = ''; $('#lrStatus').textContent = host ? T('hostCam') : T('connecting');
-    $$('.host-only', R).forEach((n) => (n.hidden = !host)); $$('.viewer-only', R).forEach((n) => (n.hidden = host));
-    $('#lrEnd').textContent = host ? T('end') : T('leave');
-    $('#lrLieBar').hidden = true; $('#lrLieToggle').classList.remove('on');
-    const v = $('#lrVideo'); v.srcObject = null; v.muted = host;
-    $('#lrStage').classList.toggle('mirror', host);
-  }
-  function closeRoomUI() {
-    const L = st.live; if (!L) return;
-    stopLie();
-    if (L.stream) L.stream.getTracks().forEach((t) => t.stop());
-    for (const pc of L.pcs.values()) pc.close();
-    if (L.pc) L.pc.close();
-    st.live = null; $('#liveRoom').hidden = true; document.body.classList.remove('no-scroll');
-    $('#lrVideo').srcObject = null;
-  }
-  async function getCam(facing) {
-    return navigator.mediaDevices.getUserMedia({ audio: true, video: { facingMode: { ideal: facing }, width: { ideal: 960 }, height: { ideal: 540 } } })
-      .catch(() => navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: facing } } }));
-  }
-  async function startLive() {
-    const title = $('#lTitle').value.trim();
-    let stream;
-    try { stream = await getCam('user'); } catch (e) { return toast(T('camErr') + (e.message || e)); }
-    st.socket.timeout(10000).emit('live:start', { title }, (err, r) => {
-      if (err || !r || r.error) { stream.getTracks().forEach((t) => t.stop()); return toast(errMsg(r || { code: 'network' })); }
-      openRoomUI(r.live, true);
-      st.live.stream = stream; $('#lrVideo').srcObject = stream; $('#lrVideo').play().catch(() => {});
-      $('#lTitle').value = '';
-    });
-  }
-  async function hostAddViewer(sid) {
-    const L = st.live; if (!L || !L.host || !L.stream) return;
-    const pc = new RTCPeerConnection(ICE); L.pcs.set(sid, pc);
-    L.stream.getTracks().forEach((t) => pc.addTrack(t, L.stream));
-    pc.onicecandidate = (e) => e.candidate && st.socket.emit('rtc', { to: sid, data: { candidate: e.candidate } });
-    const offer = await pc.createOffer(); await pc.setLocalDescription(offer);
-    st.socket.emit('rtc', { to: sid, data: { sdp: pc.localDescription } });
-  }
-  async function onRtc({ from, data }) {
-    const L = st.live; if (!L || !data) return;
-    if (L.host) {
-      const pc = L.pcs.get(from); if (!pc) return;
-      if (data.sdp) await pc.setRemoteDescription(data.sdp).catch(() => {});
-      if (data.candidate) await pc.addIceCandidate(data.candidate).catch(() => {});
-      return;
-    }
-    if (data.sdp && data.sdp.type === 'offer') {
-      if (L.pc) L.pc.close();
-      const pc = new RTCPeerConnection(ICE); L.pc = pc; L.hostSid = from;
-      pc.ontrack = (e) => { const v = $('#lrVideo'); if (v.srcObject !== e.streams[0]) { v.srcObject = e.streams[0]; v.muted = false; v.play().catch(() => { v.muted = true; v.play().catch(() => {}); }); } $('#lrStatus').textContent = ''; };
-      pc.onicecandidate = (e) => e.candidate && st.socket.emit('rtc', { to: from, data: { candidate: e.candidate } });
-      pc.onconnectionstatechange = () => { if (pc.connectionState === 'failed') $('#lrStatus').textContent = '⚠️ vidéo indisponible (réseau)'; };
-      await pc.setRemoteDescription(data.sdp);
-      const ans = await pc.createAnswer(); await pc.setLocalDescription(ans);
-      st.socket.emit('rtc', { to: from, data: { sdp: pc.localDescription } });
-    } else if (data.candidate && L.pc) await L.pc.addIceCandidate(data.candidate).catch(() => {});
-  }
-  function joinLive(l) {
-    if (!st.socket) return;
-    st.socket.timeout(10000).emit('live:join', { id: l.id }, (err, r) => {
-      if (err || !r || r.error) return toast(r && r.error === 'live_full' ? T('liveFull') : errMsg(r || { code: 'network' }));
-      if (r.host) return;
-      openRoomUI(r.live, false);
-    });
-  }
-  function endOrLeave() {
-    const L = st.live; if (!L) return;
-    st.socket.emit(L.host ? 'live:end' : 'live:leave', { id: L.id }, () => {});
-    closeRoomUI();
-  }
-  function addChat(m) {
-    const box = $('#lrChat'); const row = el('div', 'lr-msg' + (m.system ? ' sys' : '') + (m.gift ? ' gift' : ''));
-    row.append(el('strong', '', m.user ? m.user.pseudo : ''), el('span', '', ' ' + (m.system ? T('joined') : m.text)));
-    box.appendChild(row); while (box.children.length > 60) box.firstChild.remove();
-    box.scrollTop = box.scrollHeight;
-  }
-  function sendLiveChat(e) {
-    e.preventDefault(); const L = st.live; const inp = $('#lrInput'); const text = inp.value.trim(); if (!L || !text) return;
-    inp.value = ''; st.socket.emit('live:chat', { id: L.id, text }, (r) => { if (r && r.error) toast(errMsg({ code: r.error })); });
-  }
-  function react(emoji) { const L = st.live; if (L) st.socket.emit('live:react', { id: L.id, emoji }, () => {}); }
   function openGifts(onPick) {
     const g = $('#giftGrid'); g.textContent = '';
     for (const x of GIFTS) {
@@ -258,94 +172,14 @@
     $$('.coin-balance').forEach((n) => (n.textContent = '🪙 ' + (st.stats ? st.stats.coins : '…')));
     $('#dlgGifts').showModal();
   }
-  function liveGift() {
-    const L = st.live; if (!L || L.host) return;
-    openGifts((x) => st.socket.emit('live:gift', { id: L.id, gift: x.id }, (r) => { if (!r || r.error) return toast(errMsg({ code: r ? r.error : 'network' })); setStats(r.stats); }));
-  }
-  async function switchCam() {
-    const L = st.live; if (!L || !L.host) return;
-    L.facing = L.facing === 'user' ? 'environment' : 'user';
-    try {
-      const ns = await getCam(L.facing);
-      const nv = ns.getVideoTracks()[0];
-      for (const pc of L.pcs.values()) { const s = pc.getSenders().find((x) => x.track && x.track.kind === 'video'); if (s) await s.replaceTrack(nv); }
-      L.stream.getVideoTracks().forEach((t) => { t.stop(); L.stream.removeTrack(t); }); L.stream.addTrack(nv);
-      ns.getAudioTracks().forEach((t) => t.stop());
-      $('#lrStage').classList.toggle('mirror', L.facing === 'user');
-    } catch (e) { toast(T('camErr') + (e.message || e)); }
-  }
-  function toggleMic() {
-    const L = st.live; if (!L || !L.stream) return;
-    const a = L.stream.getAudioTracks(); if (!a.length) return;
-    a.forEach((t) => (t.enabled = !t.enabled)); $('#lrMic').textContent = a[0].enabled ? '🎤' : '🔇';
-  }
-
-  // Détecteur de mensonge en direct (hôte) — le score est diffusé aux spectateurs.
-  async function toggleLie() {
-    const L = st.live; if (!L || !L.host) return;
-    if (L.lie) { stopLie(); st.socket.emit('live:lie', { id: L.id, on: false }); return; }
-    $('#lrLieToggle').classList.add('on'); $('#lrLieBar').hidden = false; $('#lrLieState').textContent = '…';
-    try {
-      const M = await import('/lie-engine.js');
-      if (!st.live || st.live !== L) return;
-      const lm = await M.loadLandmarker(1);
-      const engine = M.createEngine({ onEvent: () => { bigGift('🕵️', 'ALERTE MENSONGE', $('#lrFx')); } });
-      L.lie = { lm, engine, M, raf: 0, last: -1, lastTs: 0, sent: 0 };
-      const v = $('#lrVideo');
-      const loop = () => {
-        if (!L.lie) return;
-        const now = performance.now();
-        if (v.readyState >= 2 && v.currentTime !== L.lie.last) {
-          L.lie.last = v.currentTime;
-          let ts = Math.max(now, L.lie.lastTs + 1); L.lie.lastTs = ts;
-          let feat = null;
-          try {
-            const res = lm.detectForVideo(v, ts);
-            if (res.faceLandmarks && res.faceLandmarks.length) feat = M.extractFeatures(res.faceLandmarks[0], res.faceBlendshapes ? res.faceBlendshapes[0] : null, res.facialTransformationMatrixes ? res.facialTransformationMatrixes[0] : null, v.videoWidth, v.videoHeight);
-          } catch {}
-          const sec = now / 1000;
-          if (feat && !engine.baseline && !engine.calibrating && !L.lie.calibStarted) { engine.startCalibration(sec); L.lie.calibStarted = true; }
-          engine.update(feat, sec);
-          const state = engine.state(sec, !!feat);
-          showLie({ score: Math.round(engine.score), state, alerts: engine.alerts });
-          if (now - L.lie.sent > 250) { L.lie.sent = now; st.socket.emit('live:lie', { id: L.id, on: true, score: engine.score, state, alerts: engine.alerts }); }
-        }
-        L.lie.raf = requestAnimationFrame(loop);
-      };
-      loop();
-    } catch (e) { stopLie(); toast('Détecteur : ' + (e.message || e)); }
-  }
-  function stopLie() {
-    const L = st.live; if (L && L.lie) { cancelAnimationFrame(L.lie.raf); try { L.lie.lm.close(); } catch {} L.lie = null; }
-    $('#lrLieToggle').classList.remove('on'); $('#lrLieBar').hidden = true; $('#lrStage').classList.remove('alert');
-  }
-  function showLie({ score, state, alerts }) {
-    $('#lrLieBar').hidden = false;
-    $('#lrLieFill').style.width = score + '%';
-    $('#lrLieState').textContent = state + ' · ' + score + ' %' + (alerts ? ' · 🚨 ' + alerts : '');
-    $('#lrStage').classList.toggle('alert', state === 'ALERTE MENSONGE');
-  }
 
   function bindSocket(s) {
     st.socket = s;
     s.on('connect', () => s.emit('live:list', {}, (r) => onLiveList(r && r.lives)));
     s.on('live:list', onLiveList);
+    if (window.Salon) window.Salon.bind(s);
     s.on('watine:stats', setStats);
     s.on('watine:gift-received', (g) => { toast(T('giftReceived') + ' ' + g.emoji + ' (+' + g.coins + ' 🪙) — ' + g.from.pseudo); });
-    s.on('live:viewer', ({ sid }) => hostAddViewer(sid).catch(() => {}));
-    s.on('live:viewer-left', ({ sid }) => { const L = st.live; if (L && L.pcs.has(sid)) { L.pcs.get(sid).close(); L.pcs.delete(sid); } });
-    s.on('live:count', ({ id, viewers }) => { if (st.live && st.live.id === id) $('#lrViewers').textContent = '👁 ' + viewers; });
-    s.on('live:chat', (m) => { if (st.live && st.live.id === m.id) addChat(m); });
-    s.on('live:react', (m) => { if (st.live && st.live.id === m.id) burst(m.emoji, 3, $('#lrFx')); });
-    s.on('live:gift', (m) => {
-      if (!st.live || st.live.id !== m.id) return;
-      bigGift(m.emoji, m.from.pseudo + ' ' + T('sentGift') + ' ' + m.emoji, $('#lrFx'));
-      addChat({ user: m.from, text: T('sentGift') + ' ' + m.emoji + ' (' + m.cost + ' 🪙)', gift: true });
-      $('#lrGiftTotal').textContent = '🎁 ' + m.total;
-    });
-    s.on('live:lie', (m) => { if (!st.live || st.live.id !== m.id || st.live.host) return; if (!m.on) { $('#lrLieBar').hidden = true; $('#lrStage').classList.remove('alert'); return; } showLie(m); });
-    s.on('live:ended', ({ id }) => { if (st.live && st.live.id === id && !st.live.host) { toast(T('ended')); closeRoomUI(); } });
-    s.on('rtc', (m) => onRtc(m).catch(() => {}));
     s.on('moment:new', (m) => { if (!st.moments.some((x) => x.id === m.id)) { st.moments.unshift(m); if (st.tab === 'moments') renderMoments(); } });
     s.on('moment:deleted', ({ id }) => { st.moments = st.moments.filter((x) => x.id !== id); if (st.tab === 'moments') renderMoments(); });
     s.on('moment:likes', ({ id, likes }) => { const m = st.moments.find((x) => x.id === id); if (m) { m.likes = likes; const n = $('#mo' + id + ' .likes'); if (n) n.textContent = likes; } });
@@ -708,21 +542,14 @@
     if (WA() && WA().S.me) { if (st.tab === 'home') renderHome(); if (st.tab === 'games') renderGames(); if (st.tab === 'moments') renderMoments(); }
   }
   function bind() {
+    $('#lStart').addEventListener('click', () => { window.Salon.start($('#lTitle').value.trim(), Number($('#lStake').value)); $('#lTitle').value = ''; });
+    if (window.Salon) window.Salon.init();
     $$('.wnav button').forEach((b) => b.addEventListener('click', () => go(b.dataset.tab)));
     $$('[data-go]').forEach((b) => b.addEventListener('click', () => go(b.dataset.go)));
     $$('[data-ia]').forEach((b) => b.addEventListener('click', openIA));
     $('#wTopAvatar').addEventListener('click', () => WA().openProfile());
     $('#wTopLang').addEventListener('click', () => WA().setLang(lang() === 'ar' ? 'fr' : 'ar'));
     $('#wTopTheme').addEventListener('click', () => WA().toggleTheme());
-    $('#lStart').addEventListener('click', startLive);
-    $('#lrEnd').addEventListener('click', endOrLeave);
-    $('#lrForm').addEventListener('submit', sendLiveChat);
-    $('#lrGift').addEventListener('click', liveGift);
-    $('#lrHeart').addEventListener('click', () => react('❤️'));
-    $('#lrCam').addEventListener('click', switchCam);
-    $('#lrMic').addEventListener('click', toggleMic);
-    $('#lrLieToggle').addEventListener('click', toggleLie);
-    const rx = $('#lrReacts'); REACTIONS.forEach((e) => { const b = el('button', 'react', e); b.type = 'button'; b.addEventListener('click', () => react(e)); rx.appendChild(b); });
     $('#mPhoto').addEventListener('click', () => pickFile('image/*', 'photo'));
     $('#mVideo').addEventListener('click', () => pickFile('video/*', 'video'));
     $('#mVoice').addEventListener('click', recordVoice);
@@ -731,7 +558,6 @@
     $('#mText').addEventListener('input', () => { if (pending.kind === 'ai' && !pending.media) pending.kind = 'text'; });
     $('#iaForm').addEventListener('submit', (e) => { e.preventDefault(); const v = $('#iaInput').value.trim(); if (!v) return; $('#iaInput').value = ''; iaSay(v, 'me'); setTimeout(() => iaSay(iaReply(v), 'bot'), 450); });
     $$('#dlgIA [data-close], #dlgGame [data-close], #dlgGifts [data-close]').forEach((b) => b.addEventListener('click', () => b.closest('dialog').close()));
-    window.addEventListener('beforeunload', () => { if (st.live && st.socket) st.socket.emit(st.live.host ? 'live:end' : 'live:leave', { id: st.live.id }); });
   }
   document.addEventListener('watine:socket', (e) => bindSocket(e.detail));
   document.addEventListener('watine:enter', () => {
@@ -740,9 +566,9 @@
     go(['home', 'live', 'games', 'moments', 'messages'].includes(hash) ? hash : st.tab);
     loadStats(); renderTop();
   });
-  document.addEventListener('watine:logout', () => { closeRoomUI(); $('#wShell').hidden = true; document.body.classList.remove('in-app'); });
+  document.addEventListener('watine:logout', () => { if (window.Salon) window.Salon.close(); $('#wShell').hidden = true; document.body.classList.remove('in-app'); });
   document.addEventListener('watine:lang', applyTexts);
   document.addEventListener('watine:me', renderTop);
   bind();
-  window.WatineShell = { go, shareScore, burst };
+  window.WatineShell = { go, shareScore, burst, bigGift, openGifts, setStats, T, toast, errMsg };
 })();

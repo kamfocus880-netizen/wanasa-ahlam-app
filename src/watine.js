@@ -4,7 +4,7 @@ const express = require('express');
 const W = require('./watine-logic');
 
 function attachWatine(ctx) {
-  const { app, io, q, auth, wrap, fail, L, presence } = ctx;
+  const { app, io, q, auth, wrap, fail, L, presence, pool } = ctx;
   const rewardLimiter = new L.RateLimiter({ max: 30, windowMs: 3600000 });
   const momentLimiter = new L.RateLimiter({ max: 12, windowMs: 600000 });
   const commentLimiter = new L.RateLimiter({ max: 30, windowMs: 600000 });
@@ -185,12 +185,17 @@ function attachWatine(ctx) {
     res.json({ stats: r.stats, gift: r.gift });
   }));
 
-  // ---------- Salon Direct (lives en mémoire) ----------
+  // ---------- Salon Direct v2 : vidéo mutuelle (maillage WebRTC + relais d'images), détecteur & amendes ----------
   const lives = new Map(); // id -> live
   let liveSeq = 0;
-  const MAX_VIEWERS = 20;
-  const summary = (l) => ({ id: l.id, title: l.title, host: l.host, viewers: l.viewers.size, startedAt: l.startedAt, lie: l.lie, gifts: l.gifts, hearts: l.hearts });
+  const MAX_MEMBERS = 12;
+  const lieCooldown = new W.Cooldown(W.LIE_COOLDOWN_MS);
+  const frameLimiter = new L.RateLimiter({ max: 14, windowMs: 1000 });
+  const memberList = (l) => [...l.members.entries()].map(([sid, m]) => ({ sid, user: m.user, cam: m.cam, host: sid === l.hostSid, lie: m.lie }));
+  const summary = (l) => ({ id: l.id, title: l.title, host: l.host, viewers: l.members.size - 1, members: l.members.size, startedAt: l.startedAt,
+    lie: [...l.members.values()].some((m) => m.lie), gifts: l.gifts, fines: l.fines, stake: l.stake });
   const broadcastList = () => io.emit('live:list', [...lives.values()].map(summary));
+  const pushMembers = (l) => io.to('live:' + l.id).emit('live:members', { id: l.id, members: memberList(l), gifts: l.gifts, fines: l.fines, stake: l.stake });
   function endLive(l, reason) {
     if (!lives.has(l.id)) return;
     lives.delete(l.id);
@@ -199,30 +204,66 @@ function attachWatine(ctx) {
     broadcastList();
   }
   const liveOf = (id) => lives.get(String(id || ''));
+  const sameLive = (a, b) => { for (const l of lives.values()) if (l.members.has(a) && l.members.has(b)) return l; return null; };
+
+  // Amende atomique : débite le menteur (jamais sous 0) et crédite les spectateurs, dans une transaction.
+  async function applyLiePenalty(l, liarSid) {
+    const liar = l.members.get(liarSid);
+    if (!liar) return { error: 'live_not_found' };
+    if (!lieCooldown.hit(String(liar.uid)).ok) return { error: 'cooldown' };
+    const recipients = [...l.members.values()].filter((m) => m.uid !== liar.uid).map((m) => m.uid);
+    if (!recipients.length) return { error: 'no_viewers' };
+    const since = Date.now() - 5 * 60000;
+    const givers = (l.giftLog.get(liar.uid) || []).filter((g) => g.at >= since).sort((a, b) => b.at - a.at).map((g) => g.from);
+    const client = pool && pool.connect ? await pool.connect() : null;
+    const run = (text, params) => (client ? client.query(text, params) : q(text, params));
+    try {
+      await run('begin');
+      const cur = await run('select coins from wanasa.users where id=$1 for update', [liar.uid]);
+      const coins = cur.rows[0] ? Number(cur.rows[0].coins) : 0;
+      const plan = W.computePayback(l.stake, coins, recipients, givers);
+      if (plan.total > 0) {
+        await run('update wanasa.users set coins=coins-$2 where id=$1', [liar.uid, plan.total]);
+        for (const sh of plan.shares) {
+          await run('update wanasa.users set coins=coins+$2, xp=xp+2 where id=$1', [sh.uid, sh.coins]);
+          await run("insert into wanasa.gifts (from_id, to_id, gift, cost, context) values ($1,$2,'lie_fine',$3,'lie')", [liar.uid, sh.uid, sh.coins]);
+        }
+      }
+      await run('commit');
+      const ids = [liar.uid, ...plan.shares.map((x) => x.uid)];
+      const r = await q('select * from wanasa.users where id = any($1::bigint[])', [ids]);
+      for (const u of r.rows) io.to('u:' + u.id).emit('watine:stats', stats(u));
+      return { ok: true, plan };
+    } catch (e) {
+      await run('rollback').catch(() => {});
+      throw e;
+    } finally { if (client) client.release(); }
+  }
 
   function onSocket(socket, uid, guard) {
     const sid = socket.id;
-    const watching = new Set();
     const leave = (l) => {
-      if (!l || !l.viewers.has(sid)) return;
-      l.viewers.delete(sid);
-      watching.delete(l.id);
+      if (!l || !l.members.has(sid)) return;
+      if (l.hostSid === sid) return endLive(l, 'host_left');
+      l.members.delete(sid);
       socket.leave('live:' + l.id);
-      if (l.hostSid) io.to(l.hostSid).emit('live:viewer-left', { sid });
-      io.to('live:' + l.id).emit('live:count', { id: l.id, viewers: l.viewers.size });
-      broadcastList();
+      io.to('live:' + l.id).emit('live:left', { id: l.id, sid });
+      pushMembers(l); broadcastList();
     };
 
     socket.on('live:list', (data, ack) => { if (typeof ack === 'function') ack({ lives: [...lives.values()].map(summary) }); });
 
     socket.on('live:start', guard(async (u, data, reply) => {
-      for (const l of lives.values()) if (l.hostUid === uid) endLive(l, 'restart');
-      const title = W.validateLiveText(data.title).ok ? W.validateLiveText(data.title).value.slice(0, 60) : (u.pseudo + ' — Direct');
-      const l = { id: 'L' + Date.now().toString(36) + (++liveSeq), title, hostUid: uid, hostSid: sid, host: pub(u), viewers: new Set(), startedAt: new Date().toISOString(), lie: false, gifts: 0, hearts: 0 };
+      for (const l of [...lives.values()]) if (l.hostUid === uid) endLive(l, 'restart');
+      const tv = W.validateLiveText(data.title);
+      const title = tv.ok ? tv.value.slice(0, 60) : (u.pseudo + ' — Direct');
+      const l = { id: 'L' + Date.now().toString(36) + (++liveSeq), title, hostUid: uid, hostSid: sid, host: pub(u), members: new Map(),
+        startedAt: new Date().toISOString(), gifts: 0, fines: 0, stake: W.stakeFor(data.stake), giftLog: new Map() };
+      l.members.set(sid, { uid, user: pub(u), cam: true, lie: null });
       lives.set(l.id, l);
       socket.join('live:' + l.id);
       broadcastList();
-      reply({ ok: true, live: summary(l) });
+      reply({ ok: true, live: summary(l), members: memberList(l), self: sid });
     }));
 
     socket.on('live:end', guard(async (u, data, reply) => {
@@ -234,23 +275,42 @@ function attachWatine(ctx) {
     socket.on('live:join', guard(async (u, data, reply) => {
       const l = liveOf(data.id);
       if (!l) return reply({ error: 'live_not_found' });
-      if (l.hostSid === sid) return reply({ ok: true, live: summary(l), host: true });
-      if (!l.viewers.has(sid) && l.viewers.size >= MAX_VIEWERS) return reply({ error: 'live_full' });
-      l.viewers.add(sid);
-      watching.add(l.id);
-      socket.join('live:' + l.id);
-      io.to(l.hostSid).emit('live:viewer', { sid, user: pub(u) });
-      io.to('live:' + l.id).emit('live:count', { id: l.id, viewers: l.viewers.size });
-      io.to('live:' + l.id).emit('live:chat', { id: l.id, system: true, user: pub(u), text: 'joined', at: new Date().toISOString() });
-      broadcastList();
-      reply({ ok: true, live: summary(l), hostSid: l.hostSid });
+      if (!l.members.has(sid)) {
+        if (l.members.size >= MAX_MEMBERS) return reply({ error: 'live_full' });
+        l.members.set(sid, { uid, user: pub(u), cam: false, lie: null });
+        socket.join('live:' + l.id);
+        socket.to('live:' + l.id).emit('live:joined', { id: l.id, sid, user: pub(u) });
+        io.to('live:' + l.id).emit('live:chat', { id: l.id, system: 'joined', user: pub(u), at: new Date().toISOString() });
+        pushMembers(l); broadcastList();
+      }
+      reply({ ok: true, live: summary(l), members: memberList(l), self: sid });
     }));
 
     socket.on('live:leave', guard(async (u, data, reply) => { leave(liveOf(data.id)); reply({ ok: true }); }));
 
+    socket.on('live:cam', (data) => {
+      const l = liveOf(data && data.id); const m = l && l.members.get(sid);
+      if (!m) return;
+      m.cam = !!data.on; if (!m.cam) m.lie = null;
+      pushMembers(l);
+    });
+
+    // Relais d'images JPEG (secours quand WebRTC ne passe pas) : ~8 i/s max, 90 Ko max.
+    socket.on('live:frame', (data) => {
+      const l = liveOf(data && data.id); const m = l && l.members.get(sid);
+      if (!m || !m.cam || typeof data.img !== 'string' || data.img.length > 90000 || !data.img.startsWith('data:image/jpeg;base64,')) return;
+      if (!frameLimiter.hit(sid).ok) return;
+      socket.to('live:' + l.id).volatile.emit('live:frame', { id: l.id, sid, img: data.img });
+    });
+    socket.on('live:need-relay', (data) => {
+      const l = liveOf(data && data.id);
+      if (!l || !l.members.has(sid) || !l.members.has(String(data.sid || ''))) return;
+      io.to(String(data.sid)).emit('live:need-relay', { id: l.id, from: sid });
+    });
+
     socket.on('live:chat', guard(async (u, data, reply) => {
       const l = liveOf(data.id);
-      if (!l || (l.hostSid !== sid && !l.viewers.has(sid))) return reply({ error: 'live_not_found' });
+      if (!l || !l.members.has(sid)) return reply({ error: 'live_not_found' });
       if (!liveChatLimiter.hit(String(uid)).ok) return reply({ error: 'rate_limited' });
       const v = W.validateLiveText(data.text);
       if (!v.ok) return reply({ error: v.error });
@@ -260,49 +320,57 @@ function attachWatine(ctx) {
 
     socket.on('live:react', guard(async (u, data, reply) => {
       const l = liveOf(data.id);
-      if (!l || !W.LIVE_REACTIONS.includes(data.emoji)) return reply({ error: 'bad_reaction' });
+      if (!l || !l.members.has(sid) || !W.LIVE_REACTIONS.includes(data.emoji)) return reply({ error: 'bad_reaction' });
       if (!reactLimiter.hit(String(uid)).ok) return reply({ error: 'rate_limited' });
-      if (data.emoji === '❤️') l.hearts++;
-      io.to('live:' + l.id).emit('live:react', { id: l.id, emoji: data.emoji, uid });
+      io.to('live:' + l.id).emit('live:react', { id: l.id, emoji: data.emoji, sid });
       reply({ ok: true });
     }));
 
     socket.on('live:gift', guard(async (u, data, reply) => {
       const l = liveOf(data.id);
-      if (!l || !l.viewers.has(sid)) return reply({ error: 'live_not_found' });
-      const r = await giveGift(u, l.hostUid, String(data.gift || ''), 'live', null);
+      if (!l || !l.members.has(sid)) return reply({ error: 'live_not_found' });
+      const toSid = l.members.has(String(data.to || '')) ? String(data.to) : l.hostSid;
+      const target = l.members.get(toSid);
+      const r = await giveGift(u, target.uid, String(data.gift || ''), 'live', null);
       if (r.error) return reply({ error: r.error });
       l.gifts += r.gift.cost;
-      io.to('live:' + l.id).emit('live:gift', { id: l.id, from: pub(u), gift: r.gift.id, emoji: r.gift.emoji, cost: r.gift.cost, total: l.gifts });
+      const log = l.giftLog.get(target.uid) || []; log.push({ from: uid, at: Date.now() }); l.giftLog.set(target.uid, log.slice(-50));
+      io.to('live:' + l.id).emit('live:gift', { id: l.id, from: pub(u), to: target.user, toSid, gift: r.gift.id, emoji: r.gift.emoji, cost: r.gift.cost, total: l.gifts });
       reply({ ok: true, stats: r.stats });
     }));
 
+    // État du détecteur d'un participant (jauge en direct sur sa vignette).
     socket.on('live:lie', (data) => {
-      const l = liveOf(data && data.id);
-      if (!l || l.hostSid !== sid) return;
-      const on = !!data.on;
-      if (on !== l.lie) { l.lie = on; broadcastList(); }
-      const score = Math.max(0, Math.min(100, Math.round(Number(data.score) || 0)));
-      const state = String(data.state || '').slice(0, 24);
-      socket.to('live:' + l.id).emit('live:lie', { id: l.id, on, score, state, alerts: Math.max(0, Math.min(999, Number(data.alerts) || 0)) });
+      const l = liveOf(data && data.id); const m = l && l.members.get(sid);
+      if (!m) return;
+      const was = !!m.lie;
+      m.lie = data.on ? { score: Math.max(0, Math.min(100, Math.round(Number(data.score) || 0))), state: String(data.state || '').slice(0, 24) } : null;
+      socket.to('live:' + l.id).emit('live:lie', { id: l.id, sid, on: !!data.on, ...(m.lie || {}), alerts: Math.max(0, Math.min(999, Number(data.alerts) || 0)) });
+      if (was !== !!m.lie) broadcastList();
     });
 
-    // Signalisation WebRTC : uniquement entre l'hôte d'un direct et ses spectateurs.
+    // « Tu mens → tu paies en retour » : décision et transfert côté serveur.
+    socket.on('live:lie_detected', guard(async (u, data, reply) => {
+      const l = liveOf(data.id); const m = l && l.members.get(sid);
+      if (!m || !m.cam || !m.lie) return reply({ error: 'detector_off' });
+      const r = await applyLiePenalty(l, sid);
+      if (r.error) return reply(r);
+      l.fines += r.plan.total;
+      const payload = { id: l.id, sid, liar: pub(u), total: r.plan.total, stake: l.stake, fines: l.fines,
+        shares: r.plan.shares.map((x) => ({ uid: x.uid, coins: x.coins, pseudo: (([...l.members.values()].find((mm) => mm.uid === x.uid) || {}).user || {}).pseudo })) };
+      io.to('live:' + l.id).emit('live:payback', payload);
+      io.to('live:' + l.id).emit('live:chat', { id: l.id, system: 'payback', user: pub(u), total: r.plan.total, at: new Date().toISOString() });
+      reply({ ok: true, ...payload });
+    }));
+
+    // Signalisation WebRTC entre deux membres du même salon.
     socket.on('rtc', (data) => {
       if (!data || typeof data.to !== 'string') return;
-      const to = data.to;
-      let allowed = false;
-      for (const l of lives.values()) {
-        if ((l.hostSid === sid && l.viewers.has(to)) || (l.hostSid === to && l.viewers.has(sid))) { allowed = true; break; }
-      }
-      if (allowed) io.to(to).emit('rtc', { from: sid, data: data.data });
+      if (sameLive(sid, data.to)) io.to(data.to).emit('rtc', { from: sid, key: String(data.key || '').slice(0, 80), data: data.data });
     });
 
     socket.on('disconnect', () => {
-      for (const l of [...lives.values()]) {
-        if (l.hostSid === sid) endLive(l, 'host_left');
-        else if (l.viewers.has(sid)) leave(l);
-      }
+      for (const l of [...lives.values()]) if (l.members.has(sid)) leave(l);
     });
   }
 

@@ -1,0 +1,365 @@
+'use strict';
+// Watine — Salon Direct v2 : vidéo mutuelle (maillage WebRTC + relais d'images Socket.IO de secours),
+// détecteur de mensonge en direct sur chaque caméra, cadeaux et « Tu mens → tu paies en retour ».
+(() => {
+  const $ = (s, r = document) => r.querySelector(s);
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  const W = () => window.WatineShell;
+  const T = (k) => W().T(k);
+  const ICE = { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302', 'stun:global.stun.twilio.com:3478'] }] };
+  const RELAY_AFTER_MS = 3500;
+  let socket = null;
+  let R = null; // salon courant
+
+  // ---------- tuiles ----------
+  function tileFor(sid) {
+    if (R.tiles.has(sid)) return R.tiles.get(sid);
+    const m = R.members.get(sid) || { user: { pseudo: '…' } };
+    const t = { sid, box: el('div', 'tile'), video: el('video'), img: el('img', 'relay'), name: el('div', 'tile-name'), lie: el('div', 'tile-lie'), relayAt: 0, lastTime: -1, lastCheck: 0, rtc: false };
+    t.video.playsInline = true; t.video.autoplay = true; t.video.muted = sid === R.self;
+    t.img.alt = ''; t.img.hidden = true;
+    t.lieFill = el('div'); const bar = el('div', 'tile-lie-bar'); bar.appendChild(t.lieFill);
+    t.lieText = el('span', 'tile-lie-text');
+    t.lie.append(el('span', '', '🕵️'), bar, t.lieText); t.lie.hidden = true;
+    t.status = el('div', 'tile-status', sid === R.self ? '' : T('connecting'));
+    t.box.append(t.video, t.img, t.status, t.lie, t.name);
+    if (sid !== R.self) {
+      const g = el('button', 'tile-gift', '🎁'); g.type = 'button'; g.title = T('gifts');
+      g.addEventListener('click', () => sendGift(sid)); t.box.appendChild(g);
+    } else t.box.classList.add('self');
+    if (m.host) t.box.classList.add('host');
+    t.name.textContent = (m.host ? '👑 ' : '') + (m.user.pseudo || '') + (sid === R.self ? ' (' + T('you') + ')' : '');
+    $('#lrGrid').appendChild(t.box);
+    R.tiles.set(sid, t);
+    layout();
+    return t;
+  }
+  function dropTile(sid) { const t = R.tiles.get(sid); if (t) { t.box.remove(); R.tiles.delete(sid); layout(); } }
+  function layout() { const n = R ? R.tiles.size : 0; $('#lrGrid').dataset.n = String(Math.min(n, 9)); $('#lrEmpty').hidden = n > 0; }
+
+  // ---------- WebRTC (une connexion par sens : propriétaire de la caméra → spectateur) ----------
+  function newPc(key, remote) {
+    const pc = new RTCPeerConnection(ICE);
+    pc._q = []; pc._key = key;
+    pc.onicecandidate = (e) => { if (e.candidate) socket.emit('rtc', { to: remote, key, data: { candidate: e.candidate } }); };
+    return pc;
+  }
+  async function flushQ(pc) { const q = pc._q; pc._q = []; for (const c of q) await pc.addIceCandidate(c).catch(() => {}); }
+  async function sendTo(sid) {
+    if (!R || !R.stream || sid === R.self) return;
+    const old = R.send.get(sid); if (old) old.close();
+    const key = R.self + '>' + sid;
+    const pc = newPc(key, sid); R.send.set(sid, pc);
+    R.stream.getTracks().forEach((t) => pc.addTrack(t, R.stream));
+    const offer = await pc.createOffer(); await pc.setLocalDescription(offer);
+    socket.emit('rtc', { to: sid, key, data: { sdp: pc.localDescription } });
+  }
+  async function onRtc({ from, key, data }) {
+    if (!R || !data) return;
+    if (key === from + '>' + R.self) {
+      // flux entrant (caméra de « from »)
+      let pc = R.recv.get(from);
+      if (data.sdp && data.sdp.type === 'offer') {
+        if (pc) pc.close();
+        pc = newPc(key, from); R.recv.set(from, pc);
+        pc.ontrack = (e) => attachStream(from, e.streams[0] || new MediaStream([e.track]));
+        await pc.setRemoteDescription(data.sdp); await flushQ(pc);
+        const ans = await pc.createAnswer(); await pc.setLocalDescription(ans);
+        socket.emit('rtc', { to: from, key, data: { sdp: pc.localDescription } });
+      } else if (data.candidate && pc) {
+        if (pc.remoteDescription) await pc.addIceCandidate(data.candidate).catch(() => {}); else pc._q.push(data.candidate);
+      }
+    } else if (key === R.self + '>' + from) {
+      const pc = R.send.get(from); if (!pc) return;
+      if (data.sdp && data.sdp.type === 'answer') { await pc.setRemoteDescription(data.sdp).catch(() => {}); await flushQ(pc); }
+      else if (data.candidate) { if (pc.remoteDescription) await pc.addIceCandidate(data.candidate).catch(() => {}); else pc._q.push(data.candidate); }
+    }
+  }
+  function attachStream(sid, stream) {
+    if (!R) return;
+    const t = tileFor(sid);
+    if (t.video.srcObject !== stream) t.video.srcObject = stream;
+    t.video.muted = false;
+    t.video.play().catch(() => { t.video.muted = true; t.video.play().catch(() => {}); });
+  }
+
+  // Surveillance : si la vidéo WebRTC d'une caméra ne progresse pas, on demande le relais d'images.
+  function watchdog() {
+    if (!R) return;
+    const now = performance.now();
+    for (const [sid, m] of R.members) {
+      if (sid === R.self || !m.cam) continue;
+      const t = tileFor(sid);
+      const v = t.video;
+      const moving = v.videoWidth > 0 && v.currentTime !== t.lastTime && !v.paused;
+      t.lastTime = v.currentTime;
+      t.rtc = moving;
+      const relayFresh = now - t.relayAt < 1500;
+      t.img.hidden = moving || !relayFresh;
+      t.status.textContent = moving || relayFresh ? '' : T('connecting');
+      t.box.classList.toggle('via-relay', !moving && relayFresh);
+      if (!moving && !relayFresh && now - (R.joinedAt.get('cam:' + sid) || R.joinedAt.get(sid) || 0) > RELAY_AFTER_MS && now - (t.askedAt || 0) > 4000) {
+        t.askedAt = now; socket.emit('live:need-relay', { id: R.id, sid });
+      }
+    }
+  }
+  // Envoi d'images JPEG (~8 i/s) quand un participant ne reçoit pas le flux WebRTC.
+  function startRelay() {
+    if (!R || !R.stream || R.relayTimer) return;
+    const c = document.createElement('canvas'); const ctx = c.getContext('2d');
+    const v = R.tiles.get(R.self) && R.tiles.get(R.self).video;
+    R.relayTimer = setInterval(() => {
+      if (!R || !v || v.videoWidth === 0) return;
+      const w = 320, h = Math.round((320 * v.videoHeight) / v.videoWidth) || 240;
+      if (c.width !== w) { c.width = w; c.height = h; }
+      ctx.drawImage(v, 0, 0, w, h);
+      socket.emit('live:frame', { id: R.id, img: c.toDataURL('image/jpeg', 0.55) });
+    }, 125);
+  }
+
+  // ---------- caméra locale ----------
+  async function getCam(facing) {
+    return navigator.mediaDevices.getUserMedia({ audio: true, video: { facingMode: { ideal: facing }, width: { ideal: 640 }, height: { ideal: 480 } } })
+      .catch(() => navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: facing } } }));
+  }
+  function showSelf() {
+    const t = tileFor(R.self);
+    t.video.srcObject = R.stream; t.video.muted = true; t.box.classList.toggle('mirror', R.facing === 'user');
+    t.video.play().catch(() => {});
+  }
+  async function camOn() {
+    if (!R || R.stream) return;
+    try { R.stream = await getCam(R.facing); } catch (e) { return W().toast(T('camErr') + (e.message || e)); }
+    showSelf();
+    socket.emit('live:cam', { id: R.id, on: true });
+    for (const sid of R.members.keys()) if (sid !== R.self) sendTo(sid).catch(() => {});
+    syncButtons();
+  }
+  function camOff() {
+    if (!R || !R.stream || R.host) return;
+    stopLie();
+    R.stream.getTracks().forEach((t) => t.stop()); R.stream = null;
+    for (const pc of R.send.values()) pc.close(); R.send.clear();
+    clearInterval(R.relayTimer); R.relayTimer = null;
+    dropTile(R.self);
+    socket.emit('live:cam', { id: R.id, on: false });
+    syncButtons();
+  }
+  async function switchCam() {
+    if (!R || !R.stream) return;
+    R.facing = R.facing === 'user' ? 'environment' : 'user';
+    try {
+      const ns = await getCam(R.facing); const nv = ns.getVideoTracks()[0];
+      for (const pc of R.send.values()) { const s = pc.getSenders().find((x) => x.track && x.track.kind === 'video'); if (s) await s.replaceTrack(nv); }
+      R.stream.getVideoTracks().forEach((t) => { t.stop(); R.stream.removeTrack(t); }); R.stream.addTrack(nv);
+      ns.getAudioTracks().forEach((t) => t.stop());
+      showSelf();
+    } catch (e) { W().toast(T('camErr') + (e.message || e)); }
+  }
+  function toggleMic() {
+    if (!R || !R.stream) return;
+    const a = R.stream.getAudioTracks(); if (!a.length) return;
+    a.forEach((t) => (t.enabled = !t.enabled)); $('#lrMic').textContent = a[0].enabled ? '🎤' : '🔇';
+  }
+
+  // ---------- détecteur de mensonge sur ma caméra ----------
+  async function toggleLie() {
+    if (!R || !R.stream) return W().toast(T('needCam'));
+    if (R.lie) { stopLie(); socket.emit('live:lie', { id: R.id, on: false }); return; }
+    const cur = R;
+    $('#lrLieToggle').classList.add('on');
+    const self = tileFor(R.self); self.lie.hidden = false; self.lieText.textContent = '…';
+    try {
+      const M = await import('/lie-engine.js');
+      const lm = await M.loadLandmarker(1);
+      if (R !== cur || !R.stream) { lm.close(); return; }
+      const engine = M.createEngine({ onEvent: () => {
+        socket.emit('live:lie_detected', { id: R.id }, (r) => { if (r && r.error && r.error !== 'cooldown' && r.error !== 'no_viewers') W().toast(W().errMsg({ code: r.error })); });
+      } });
+      R.lie = { lm, engine, raf: 0, last: -1, lastTs: 0, sent: 0, calib: false };
+      const v = self.video;
+      const loop = () => {
+        if (!R || !R.lie) return;
+        const L = R.lie; const now = performance.now();
+        if (v.readyState >= 2 && v.currentTime !== L.last) {
+          L.last = v.currentTime;
+          const ts = Math.max(now, L.lastTs + 1); L.lastTs = ts;
+          let feat = null;
+          try {
+            const res = lm.detectForVideo(v, ts);
+            if (res.faceLandmarks && res.faceLandmarks.length) feat = M.extractFeatures(res.faceLandmarks[0], res.faceBlendshapes ? res.faceBlendshapes[0] : null, res.facialTransformationMatrixes ? res.facialTransformationMatrixes[0] : null, v.videoWidth, v.videoHeight);
+          } catch {}
+          const sec = now / 1000;
+          if (feat && !L.calib) { engine.startCalibration(sec); L.calib = true; }
+          engine.update(feat, sec);
+          const state = engine.state(sec, !!feat);
+          const info = { score: Math.round(engine.score), state, alerts: engine.alerts };
+          paintLie(self, info);
+          if (now - L.sent > 250) { L.sent = now; socket.emit('live:lie', { id: R.id, on: true, ...info }); }
+        }
+        L.raf = requestAnimationFrame(loop);
+      };
+      loop();
+    } catch (e) { stopLie(); W().toast(T('detector') + ' : ' + (e.message || e)); }
+  }
+  function stopLie() {
+    if (R && R.lie) { cancelAnimationFrame(R.lie.raf); try { R.lie.lm.close(); } catch {} R.lie = null; }
+    $('#lrLieToggle').classList.remove('on');
+    const t = R && R.tiles.get(R.self); if (t) { t.lie.hidden = true; t.box.classList.remove('alert'); }
+  }
+  function paintLie(t, { score, state, alerts }) {
+    t.lie.hidden = false;
+    t.lieFill.style.width = score + '%';
+    t.lieText.textContent = (state === 'ALERTE MENSONGE' ? '🚨 MENSONGE DÉTECTÉ !' : state) + ' · ' + score + ' %' + (alerts ? ' · ' + alerts : '');
+    t.box.classList.toggle('alert', state === 'ALERTE MENSONGE');
+  }
+
+  // ---------- interface ----------
+  function syncButtons() {
+    if (!R) return;
+    $('#lrCamToggle').hidden = R.host;
+    $('#lrCamToggle').textContent = R.stream ? '📷✕' : '📷';
+    $('#lrCamToggle').title = R.stream ? T('camStop') : T('camStart');
+    $('#lrCamCta').hidden = !!R.stream;
+    for (const id of ['#lrCam', '#lrMic', '#lrLieToggle']) $(id).hidden = !R.stream;
+    $('#lrEnd').textContent = R.host ? T('end') : T('leave');
+  }
+  function counters() {
+    $('#lrGiftTotal').textContent = '🎁 ' + R.gifts;
+    $('#lrFines').textContent = '🚨 ' + R.fines;
+    $('#lrStake').textContent = '💰 ' + R.stake;
+    $('#lrViewers').textContent = '👥 ' + R.members.size;
+  }
+  function setMembers(list) {
+    const prev = new Set(R.members.keys());
+    R.members = new Map(list.map((m) => [m.sid, m]));
+    for (const m of list) if (!prev.has(m.sid)) R.joinedAt.set(m.sid, performance.now());
+    for (const [sid, m] of R.members) {
+      if (sid === R.self) continue;
+      if (m.cam) tileFor(sid); else { dropTile(sid); const pc = R.recv.get(sid); if (pc) { pc.close(); R.recv.delete(sid); } }
+      if (m.cam && !R.joinedAt.has('cam:' + sid)) R.joinedAt.set('cam:' + sid, performance.now());
+    }
+    for (const sid of [...R.tiles.keys()]) if (!R.members.has(sid)) dropTile(sid);
+    counters();
+  }
+  function addChat(m) {
+    const box = $('#lrChat'); const row = el('div', 'lr-msg' + (m.system ? ' sys' : '') + (m.kind ? ' ' + m.kind : ''));
+    row.append(el('strong', '', m.user ? m.user.pseudo : ''), el('span', '', ' ' + m.text));
+    box.appendChild(row); while (box.children.length > 60) box.firstChild.remove();
+    box.scrollTop = box.scrollHeight;
+  }
+  function open(r, host, stream) {
+    close();
+    R = { id: r.live.id, self: r.self, host, live: r.live, members: new Map(), tiles: new Map(), send: new Map(), recv: new Map(), joinedAt: new Map(),
+      stream: stream || null, facing: 'user', lie: null, relayTimer: null, gifts: r.live.gifts || 0, fines: r.live.fines || 0, stake: r.live.stake || 30 };
+    $('#liveRoom').hidden = false; document.body.classList.add('no-scroll');
+    $('#lrTitle').textContent = r.live.title; $('#lrHost').textContent = r.live.host.pseudo;
+    $('#lrChat').textContent = ''; $('#lrGrid').textContent = '';
+    setMembers(r.members || []);
+    if (R.stream) showSelf();
+    syncButtons(); counters();
+    R.watch = setInterval(watchdog, 700);
+  }
+  function close() {
+    if (!R) return;
+    stopLie();
+    clearInterval(R.watch); clearInterval(R.relayTimer);
+    if (R.stream) R.stream.getTracks().forEach((t) => t.stop());
+    for (const pc of [...R.send.values(), ...R.recv.values()]) pc.close();
+    R = null; $('#liveRoom').hidden = true; document.body.classList.remove('no-scroll'); $('#lrGrid').textContent = '';
+  }
+  async function start(title, stake) {
+    let stream;
+    try { stream = await getCam('user'); } catch (e) { return W().toast(T('camErr') + (e.message || e)); }
+    socket.timeout(10000).emit('live:start', { title, stake }, (err, r) => {
+      if (err || !r || r.error) { stream.getTracks().forEach((t) => t.stop()); return W().toast(W().errMsg(r || { code: 'network' })); }
+      open(r, true, stream);
+    });
+  }
+  function join(l) {
+    socket.timeout(10000).emit('live:join', { id: l.id }, (err, r) => {
+      if (err || !r || r.error) return W().toast(r && r.error === 'live_full' ? T('liveFull') : W().errMsg(r || { code: 'network' }));
+      open(r, !!r.members.find((m) => m.sid === r.self && m.host), null);
+    });
+  }
+  function endOrLeave() {
+    if (!R) return;
+    socket.emit(R.host ? 'live:end' : 'live:leave', { id: R.id }, () => {});
+    close();
+  }
+  function sendGift(toSid) {
+    if (!R) return;
+    const hostEntry = [...R.members.entries()].find(([, m]) => m.host); const to = toSid || (hostEntry && hostEntry[0]);
+    if (to === R.self) return;
+    W().openGifts((x) => socket.emit('live:gift', { id: R.id, gift: x.id, to }, (r) => { if (!r || r.error) return W().toast(W().errMsg({ code: r ? r.error : 'network' })); W().setStats(r.stats); }));
+  }
+  function paybackOverlay(p) {
+    const o = el('div', 'payback');
+    o.append(el('div', 'pb-title', '🚨 MENSONGE !'), el('div', 'pb-text', p.liar.pseudo + ' ' + T('paysBack') + ' ' + p.total + ' 🪙 ' + T('toViewers')));
+    if (p.shares.length) o.appendChild(el('div', 'pb-shares', p.shares.map((s) => '+' + s.coins + ' 🪙 ' + (s.pseudo || '')).join(' · ')));
+    $('#lrFx').appendChild(o); setTimeout(() => o.remove(), 4200);
+    W().burst('🪙', 16, $('#lrFx'));
+    const t = R.tiles.get(p.sid); if (t) { t.box.classList.add('fined'); setTimeout(() => t.box.classList.remove('fined'), 2500); }
+  }
+
+  function bind(s) {
+    socket = s;
+    s.on('rtc', (m) => onRtc(m).catch(() => {}));
+    s.on('live:members', (m) => { if (R && R.id === m.id) { R.gifts = m.gifts; R.fines = m.fines; R.stake = m.stake; setMembers(m.members); } });
+    s.on('live:joined', ({ id, sid }) => { if (R && R.id === id && R.stream) setTimeout(() => sendTo(sid).catch(() => {}), 300); });
+    s.on('live:left', ({ id, sid }) => {
+      if (!R || R.id !== id) return;
+      for (const map of [R.send, R.recv]) { const pc = map.get(sid); if (pc) { pc.close(); map.delete(sid); } }
+      dropTile(sid);
+    });
+    s.on('live:need-relay', ({ id }) => { if (R && R.id === id) startRelay(); });
+    s.on('live:frame', ({ id, sid, img }) => {
+      if (!R || R.id !== id) return;
+      const m = R.members.get(sid); if (!m || !m.cam) return;
+      const t = tileFor(sid); t.relayAt = performance.now();
+      if (!t.rtc) { t.img.src = img; t.img.hidden = false; t.status.textContent = ''; t.box.classList.add('via-relay'); }
+    });
+    s.on('live:chat', (m) => {
+      if (!R || R.id !== m.id) return;
+      if (m.system === 'joined') addChat({ user: m.user, text: T('joined'), system: true });
+      else if (m.system === 'payback') addChat({ user: m.user, text: T('paysBack') + ' ' + m.total + ' 🪙 ' + T('toViewers') + ' 🚨', system: true, kind: 'fine' });
+      else addChat(m);
+    });
+    s.on('live:react', (m) => { if (R && R.id === m.id) W().burst(m.emoji, 3, $('#lrFx')); });
+    s.on('live:gift', (m) => {
+      if (!R || R.id !== m.id) return;
+      R.gifts = m.total; counters();
+      W().bigGift(m.emoji, m.from.pseudo + ' → ' + m.to.pseudo + ' ' + m.emoji, $('#lrFx'));
+      addChat({ user: m.from, text: T('sentGift') + ' ' + m.emoji + ' → ' + m.to.pseudo + ' (' + m.cost + ' 🪙)', kind: 'gift' });
+    });
+    s.on('live:lie', (m) => {
+      if (!R || R.id !== m.id || m.sid === R.self) return;
+      const t = R.tiles.get(m.sid); if (!t) return;
+      if (!m.on) { t.lie.hidden = true; t.box.classList.remove('alert'); return; }
+      paintLie(t, m);
+    });
+    s.on('live:payback', (p) => {
+      if (!R || R.id !== p.id) return;
+      R.fines = p.fines; counters(); paybackOverlay(p);
+      const me = window.WA && window.WA.S.me;
+      const mine = me && p.shares.find((x) => x.uid === me.id);
+      if (mine) W().toast('🪙 +' + mine.coins + ' — ' + p.liar.pseudo + ' ' + T('paidYou'));
+    });
+    s.on('live:ended', ({ id }) => { if (R && R.id === id && !R.host) { W().toast(T('ended')); close(); } });
+  }
+  function init() {
+    $('#lrEnd').addEventListener('click', endOrLeave);
+    $('#lrForm').addEventListener('submit', (e) => { e.preventDefault(); const i = $('#lrInput'); const text = i.value.trim(); if (!R || !text) return; i.value = ''; socket.emit('live:chat', { id: R.id, text }, (r) => { if (r && r.error) W().toast(W().errMsg({ code: r.error })); }); });
+    $('#lrGift').addEventListener('click', () => sendGift(null));
+    $('#lrHeart').addEventListener('click', () => R && socket.emit('live:react', { id: R.id, emoji: '❤️' }, () => {}));
+    $('#lrCam').addEventListener('click', switchCam);
+    $('#lrMic').addEventListener('click', toggleMic);
+    $('#lrLieToggle').addEventListener('click', toggleLie);
+    $('#lrCamToggle').addEventListener('click', () => (R && R.stream ? camOff() : camOn()));
+    $('#lrCamCta').addEventListener('click', camOn);
+    const rx = $('#lrReacts');
+    ['❤️', '😂', '😮', '🔥', '👏', '🕵️'].forEach((e) => { const b = el('button', 'react', e); b.type = 'button'; b.addEventListener('click', () => R && socket.emit('live:react', { id: R.id, emoji: e }, () => {})); rx.appendChild(b); });
+    window.addEventListener('beforeunload', () => { if (R && socket) socket.emit(R.host ? 'live:end' : 'live:leave', { id: R.id }); });
+  }
+  window.Salon = { bind, start, join, close, init, get state() { return R; } };
+})();

@@ -1,6 +1,6 @@
 // Watine — service worker: offline shell, network-first.
-const CACHE = 'watine-v3';
-const SHELL = ['/', '/style.css', '/app.js', '/watine.js', '/i18n.js', '/icons/icon.svg', '/icons/icon-192.png', '/manifest.webmanifest'];
+const CACHE = 'watine-v4';
+const SHELL = ['/', '/style.css', '/app.js', '/salon.js', '/watine.js', '/i18n.js', '/icons/icon.svg', '/icons/icon-192.png', '/manifest.webmanifest'];
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
 });
