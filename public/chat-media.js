@@ -15,7 +15,8 @@
     badType: { fr: 'Type de fichier non autorisé.', ar: 'نوع الملف غير مسموح.' },
     noMic: { fr: 'Micro indisponible ou refusé.', ar: 'الميكروفون غير متاح أو مرفوض.' },
     tooShort: { fr: 'Vocal trop court.', ar: 'التسجيل قصير جدًا.' }, download: { fr: 'Télécharger', ar: 'تنزيل' },
-    attach: { fr: 'Joindre un fichier', ar: 'إرفاق ملف' }, failed: { fr: 'Échec de l’envoi.', ar: 'فشل الإرسال.' },
+    attach: { fr: 'Joindre un fichier', ar: 'إرفاق ملف' }, voiceFx: { fr: 'Changer de voix', ar: 'تغيير الصوت' }, fxBusy: { fr: 'Transformation de la voix…', ar: 'جارٍ تحويل الصوت…' },
+    fxFail: { fr: 'Effet de voix indisponible sur cet appareil.', ar: 'تأثير الصوت غير متاح على هذا الجهاز.' }, failed: { fr: 'Échec de l’envoi.', ar: 'فشل الإرسال.' },
   };
   const P = (k) => (TX[k] && (TX[k][lang()] || TX[k].fr)) || k;
   // ---------- icônes SVG modernes (style Lucide, trait fin, currentColor) ----------
@@ -187,11 +188,58 @@
   }
 
   // ---------- aperçu avant envoi (obligatoire) ----------
+  // ---------- changeur de voix (public/voice-fx.js) ----------
+  const VFX = () => window.VoiceFX;
+  const voiceIds = () => (VFX() ? VFX().IDS : ['normal']);
+  let voicePref = voiceIds().includes(localStorage.getItem('wa_voice')) ? localStorage.getItem('wa_voice') : 'normal';
+  function setVoicePref(id) { voicePref = voiceIds().includes(id) ? id : 'normal'; localStorage.setItem('wa_voice', voicePref); const rv = $('#recVoice'); if (rv) paintRecVoice(rv); }
+  function voiceName(id) { const V = VFX(); return V ? V.label(id, lang()) : id; }
+  function paintRecVoice(b) { const p = VFX() ? VFX().get(voicePref) : { icon: '🎙️' }; b.textContent = ''; b.append(el('span', 'rv-ico', p.icon), el('span', 'rv-lbl', voiceName(voicePref).replace(/^\S+\s/, ''))); b.title = P('voiceFx'); b.setAttribute('aria-label', P('voiceFx') + ' : ' + voiceName(voicePref)); b.classList.toggle('on', voicePref !== 'normal'); }
+  function voiceChips(item) {
+    const row = el('div', 'pv-voices'); row.id = 'pvVoices'; row.setAttribute('role', 'radiogroup'); row.setAttribute('aria-label', P('voiceFx'));
+    for (const id of voiceIds()) {
+      const p = VFX().get(id); const b = el('button', 'pv-voice-chip' + (id === (item.voice || 'normal') ? ' on' : '')); b.type = 'button'; b.dataset.voice = id;
+      b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', id === (item.voice || 'normal') ? 'true' : 'false');
+      b.append(el('span', 'vc-ico', p.icon), el('span', 'vc-lbl', lang() === 'ar' ? p.ar : p.fr));
+      b.addEventListener('click', () => { setVoicePref(id); applyVoice(item, id); });
+      row.appendChild(b);
+    }
+    return row;
+  }
+  function refreshVoiceUi(item) {
+    const row = $('#pvVoices'); if (row) row.querySelectorAll('[data-voice]').forEach((b) => { const on = b.dataset.voice === item.voice; b.classList.toggle('on', on); b.setAttribute('aria-checked', on ? 'true' : 'false'); b.classList.toggle('busy', on && !!item.processing); });
+    const holder = item._voiceBox; if (holder) { const old = holder.querySelector('.vplayer'); const np = player(item.url, item.dur, 'vp-voice'); if (old) old.replaceWith(np); else holder.appendChild(np); }
+    const sz = $('#sendPreview .pv-size'); if (sz) sz.textContent = item.processing ? P('fxBusy') : fmtSize(item.size);
+  }
+  // Transforme le vocal à partir de l'enregistrement ORIGINAL (on peut changer de voix autant de fois qu'on veut).
+  function applyVoice(item, id) {
+    if (!item.orig) item.orig = { blob: item.blob, url: item.url, name: item.name, size: item.size };
+    item.voice = voiceIds().includes(id) ? id : 'normal';
+    const prevUrl = item.url !== item.orig.url ? item.url : null;
+    if (item.voice === 'normal' || !VFX()) {
+      item.processing = null; Object.assign(item, { blob: item.orig.blob, url: item.orig.url, name: item.orig.name, size: item.orig.size });
+      if (prevUrl) setTimeout(() => URL.revokeObjectURL(prevUrl), 1000);
+      refreshVoiceUi(item); return Promise.resolve(item);
+    }
+    const want = item.voice;
+    const job = VFX().transformBlob(item.orig.blob, want).then((r) => {
+      if (item.voice !== want) return item;
+      const old = item.url !== item.orig.url ? item.url : null;
+      item.blob = r.blob; item.url = URL.createObjectURL(r.blob); item.size = r.blob.size;
+      item.name = String(item.orig.name || 'vocal').replace(/\.[a-z0-9]+$/i, '') + '-' + want + '.wav';
+      if (old) setTimeout(() => URL.revokeObjectURL(old), 1000);
+      return item;
+    }).catch(() => { toast(P('fxFail')); if (item.voice === want) { item.voice = 'normal'; Object.assign(item, { blob: item.orig.blob, url: item.orig.url, name: item.orig.name, size: item.orig.size }); } return item; })
+      .finally(() => { if (item.processing === job) item.processing = null; if (cur === item) refreshVoiceUi(item); });
+    item.processing = job; refreshVoiceUi(item);
+    return job;
+  }
   const setSendLabel = (b, t) => { b.textContent = ''; b.append(el('span', 'pv-lbl', t), svgIcon('send')); };
   let cur = null;
   function closePreview(keepUrl) {
     const box = $('#sendPreview'); if (box) { box.querySelectorAll('video,audio').forEach((m) => { try { m.pause(); } catch { /* */ } }); box.hidden = true; box.textContent = ''; }
     if (cur && !keepUrl && cur.url) URL.revokeObjectURL(cur.url);
+    if (cur && cur.orig && cur.orig.url && cur.orig.url !== cur.url) { const u = cur.orig.url; setTimeout(() => URL.revokeObjectURL(u), 1000); }
     if (playing) { try { playing.pause(); } catch { /* */ } }
     cur = null; document.body.classList.remove('has-preview');
   }
@@ -205,7 +253,7 @@
       const m = el('div', 'pv-music'); m.append(icoSpan('att-ico music', 'music'));
       const au = el('audio', 'pv-audio'); au.controls = true; au.preload = 'metadata'; au.src = item.url; au.addEventListener('loadedmetadata', () => { if (isFinite(au.duration)) item.dur = au.duration * 1000; });
       const meta = el('div', 'pv-music-meta'); meta.append(el('strong', 'att-name', item.name), au); m.appendChild(meta); card.appendChild(m);
-    } else if (item.kind === 'voice') { const v = el('div', 'pv-voice'); v.append(icoSpan('att-ico', 'mic'), el('strong', '', P('voice')), player(item.url, item.dur, 'vp-voice')); card.appendChild(v); }
+    } else if (item.kind === 'voice') { const v = el('div', 'pv-voice'); v.append(icoSpan('att-ico', 'mic'), el('strong', '', P('voice')), player(item.url, item.dur, 'vp-voice')); item._voiceBox = v; card.appendChild(v); if (VFX()) card.appendChild(voiceChips(item)); }
     else { const d = el('div', 'pv-doc'); d.append(el('span', 'att-badge b-' + badgeFor(item.name).toLowerCase(), badgeFor(item.name))); card.appendChild(d); }
     const info = el('div', 'pv-info'); info.append(el('span', 'pv-name', item.kind === 'voice' ? P('voice') + ' · ' + fmtDur(item.dur) : item.name), el('span', 'pv-size', fmtSize(item.size)));
     const cap = el('input', 'pv-caption'); cap.id = 'pvCaption'; cap.maxLength = 2000; cap.placeholder = P('caption'); cap.value = ($('#msgInput') && $('#msgInput').value.trim()) || '';
@@ -225,6 +273,7 @@
     const item = cur; if (!item) return;
     send.disabled = true; cancel.disabled = true; prog.hidden = false; send.textContent = P('sending');
     try {
+      if (item.processing) await item.processing; // la voix transformée est bien celle envoyée
       let blob = item.blob;
       if (item.kind === 'image' && !/gif/.test(blob.type) && WA().compressImage && blob.size > 350 * 1024) { try { blob = await WA().compressImage(blob); } catch { /* fichier original */ } }
       const r = await upload(blob, { kind: item.kind, name: item.name, dur: item.dur }, (p) => { bar.style.width = Math.round(p * 100) + '%'; });
@@ -267,7 +316,10 @@
     const stop = el('button', 'rec-btn rec-stop'); putIcon(stop, 'stop'); stop.type = 'button'; stop.title = P('preview'); stop.setAttribute('aria-label', P('preview')); stop.id = 'recStop';
     const send = el('button', 'rec-btn rec-send'); putIcon(send, 'send'); send.type = 'button'; send.title = P('send'); send.setAttribute('aria-label', P('send')); send.id = 'recSend';
     cancel.addEventListener('click', () => stopRec('cancel')); stop.addEventListener('click', () => stopRec('preview')); send.addEventListener('click', () => stopRec('send'));
-    bar.append(cancel, dot, time, wave, stop, send);
+    const vpill = el('button', 'rec-voice'); vpill.type = 'button'; vpill.id = 'recVoice'; paintRecVoice(vpill);
+    vpill.addEventListener('click', () => { const ids = voiceIds(); setVoicePref(ids[(ids.indexOf(voicePref) + 1) % ids.length]); });
+    if (!VFX()) vpill.hidden = true;
+    bar.append(cancel, dot, time, wave, vpill, stop, send);
     const data = R.an ? new Uint8Array(R.an.frequencyBinCount) : null; const bs = [...wave.children];
     const loop = () => {
       if (!R) return;
@@ -293,9 +345,11 @@
     const type = String(r.mime).split(';')[0] || 'audio/webm';
     const blob = new Blob(r.chunks, { type });
     const item = { blob, kind: 'voice', name: 'vocal-' + new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-') + '.' + recExt(type), size: blob.size, url: URL.createObjectURL(blob), dur };
-    if (r.mode === 'preview') return showPreview(item);
-    // envoi direct : aperçu caché, mais même chemin d'envoi (progression + temps réel)
-    showPreview(item); const s = $('#pvSend'); if (s) s.click();
+    showPreview(item);
+    if (voicePref !== 'normal' && VFX()) applyVoice(item, voicePref); // voix choisie avant l'enregistrement
+    if (r.mode === 'preview') return;
+    // envoi direct : même chemin d'envoi (attend la transformation, progression + temps réel)
+    const s = $('#pvSend'); if (s) s.click();
   }
 
   // ---------- câblage ----------
@@ -318,5 +372,5 @@
     relabel(); document.addEventListener('wa:lang', relabel);
   }
   init();
-  window.ChatMedia = { svgIcon, downloadBtn, dlHref, renderAttachment, player, fmtSize, fmtDur, pickRecorderMime, kindOfFile, badgeFor, startRec, stopRec, showPreview, closePreview, upload, ACCEPT, MAX };
+  window.ChatMedia = { applyVoice, setVoicePref, get voicePref() { return voicePref; }, svgIcon, downloadBtn, dlHref, renderAttachment, player, fmtSize, fmtDur, pickRecorderMime, kindOfFile, badgeFor, startRec, stopRec, showPreview, closePreview, upload, ACCEPT, MAX };
 })();

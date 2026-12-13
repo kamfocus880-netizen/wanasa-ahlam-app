@@ -1,6 +1,6 @@
 // Watine — service worker : coque hors-ligne (réseau d'abord) + notifications push hors application.
-const CACHE = 'watine-v15';
-const SHELL = ['/', '/style.css', '/app.js', '/chat-media.js', '/live-cam.js', '/salon.js', '/watine.js', '/live-games.js', '/live-detect.js', '/heart-gesture.js', '/heart-vision.js', '/live-heart-ar.js', '/live-record.js', '/push-client.js', '/i18n.js', '/icons/icon.svg', '/icons/icon-192.png', '/manifest.webmanifest'];
+const CACHE = 'watine-v16';
+const SHELL = ['/', '/style.css', '/app.js', '/voice-fx.js', '/chat-media.js', '/live-cam.js', '/salon.js', '/watine.js', '/live-games.js', '/live-detect.js', '/heart-gesture.js', '/heart-vision.js', '/live-heart-ar.js', '/live-record.js', '/push-client.js', '/live-fx.js', '/i18n.js', '/icons/icon.svg', '/icons/icon-192.png', '/manifest.webmanifest'];
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
 });

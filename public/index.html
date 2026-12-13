@@ -153,7 +153,15 @@
       <button type="button" class="lr-btn" id="lrDet" title="Détecteur / كاشف الكذب" aria-label="Détecteur">🔍</button>
       <button type="button" class="lr-btn" id="lrGift" title="Cadeaux">🎁</button>
       <button type="button" class="lr-btn lr-rec" id="lrRec" title="Enregistrer le Live / تسجيل البث" aria-label="Enregistrer le Live / تسجيل البث" aria-pressed="false"></button>
+      <button type="button" class="lr-btn lr-fx" id="lrFilter" title="Effets / المؤثرات" aria-label="Effets / المؤثرات" aria-expanded="false" aria-controls="lrFxPanel">✨</button>
       <button type="button" class="lr-btn lr-heart-ar" id="lrHeartAR" title="💖 Cœur à la main / قلب باليد" aria-label="Cœur à la main / قلب باليد" aria-pressed="false">💖</button>
+    </div>
+    <div class="lr-fx-panel" id="lrFxPanel" hidden role="dialog" aria-label="Effets / المؤثرات">
+      <div class="fx-head"><strong id="lrFxTitle">✨ Effets</strong>
+        <div class="fx-tabs" role="tablist"><button type="button" class="fx-tab on" data-fxtab="image" role="tab" aria-selected="true">Image</button><button type="button" class="fx-tab" data-fxtab="voice" role="tab" aria-selected="false">Voix</button></div>
+        <button type="button" class="lg-icon" id="lrFxClose" aria-label="close">✕</button></div>
+      <div class="fx-list" id="lrFxList"></div>
+      <p class="fx-hint small" id="lrFxHint"></p>
     </div>
     <!-- Jeux en direct : sélecteur compact + mini-interface synchronisée -->
     <div class="lr-game-picker" id="lrGamePicker" hidden>
@@ -305,6 +313,7 @@
   <script src="/socket.io/socket.io.js"></script>
   <script src="/i18n.js"></script>
   <script src="/app.js"></script>
+  <script src="/voice-fx.js"></script>
   <script src="/chat-media.js"></script>
   <script src="/live-cam.js"></script>
   <script src="/salon.js"></script>
@@ -316,5 +325,6 @@
   <script src="/live-heart-ar.js"></script>
   <script src="/live-record.js"></script>
   <script src="/push-client.js"></script>
+  <script src="/live-fx.js"></script>
 </body>
 </html>

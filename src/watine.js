@@ -5,7 +5,8 @@ const W = require('./watine-logic');
 const LG = require('./live-games');
 const DET = require('./live-detector');
 
-const HEART_COOLDOWN_MS = 2500; // anti-spam du cœur lancé en direct (par utilisateur)
+const HEART_COOLDOWN_MS = 2500;
+const LIVE_FILTERS = ['none', 'glow', 'warm', 'cinema', 'bw', 'neon', 'retro', 'cold']; // filtres d'image du Live (vus par tous) // anti-spam du cœur lancé en direct (par utilisateur)
 
 function attachWatine(ctx) {
   const { app, io, q, auth, wrap, fail, L, presence, pool } = ctx;
@@ -234,7 +235,7 @@ function attachWatine(ctx) {
   const MAX_MEMBERS = 12;
   const lieCooldown = new W.Cooldown(W.LIE_COOLDOWN_MS);
   const frameLimiter = new L.RateLimiter({ max: 14, windowMs: 1000 });
-  const memberList = (l) => [...l.members.entries()].map(([sid, m]) => ({ sid, user: m.user, cam: m.cam, host: sid === l.hostSid, lie: m.lie }));
+  const memberList = (l) => [...l.members.entries()].map(([sid, m]) => ({ sid, user: m.user, cam: m.cam, host: sid === l.hostSid, lie: m.lie, filter: m.filter || 'none' }));
   const pushDet = (l) => io.to('live:' + l.id).emit('live:det', { id: l.id, det: DET.publicScan(l.det) });
   const summary = (l) => ({ id: l.id, title: l.title, host: l.host, viewers: l.members.size - 1, members: l.members.size, startedAt: l.startedAt,
     lie: [...l.members.values()].some((m) => m.lie), gifts: l.gifts, fines: l.fines, stake: l.stake });
@@ -359,6 +360,17 @@ function attachWatine(ctx) {
     }));
 
     socket.on('live:leave', guard(async (u, data, reply) => { leave(liveOf(data.id)); reply({ ok: true }); }));
+
+    // Filtre d'image choisi par un participant : mémorisé (retardataires) et diffusé à tout le salon.
+    socket.on('live:filter', (data, ack) => {
+      const l = liveOf(data && data.id); const m = l && l.members.get(sid);
+      const reply = typeof ack === 'function' ? ack : () => {};
+      if (!m) return reply({ error: 'live_not_found' });
+      const filter = LIVE_FILTERS.includes(data.filter) ? data.filter : 'none';
+      m.filter = filter;
+      io.to('live:' + l.id).emit('live:filter', { id: l.id, sid, filter });
+      reply({ ok: true, filter });
+    });
 
     socket.on('live:cam', (data) => {
       const l = liveOf(data && data.id); const m = l && l.members.get(sid);
@@ -548,4 +560,4 @@ function attachWatine(ctx) {
   return { onSocket, stats, lives, earn };
 }
 
-module.exports = { attachWatine, HEART_COOLDOWN_MS };
+module.exports = { attachWatine, HEART_COOLDOWN_MS, LIVE_FILTERS };
