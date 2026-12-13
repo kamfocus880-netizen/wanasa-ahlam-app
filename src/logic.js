@@ -166,10 +166,17 @@ function canPost(user, room, ctx = {}) {
   return { ok: true };
 }
 
+function activeSkin(u, now = Date.now()) {
+  if (!u || !u.live_skin || !u.skin_until) return null;
+  return new Date(u.skin_until).getTime() > now ? u.live_skin : null;
+}
+
 function publicUser(u, presence) {
   if (!u) return null;
   return {
     id: Number(u.id),
+    frame: u.avatar_frame || null,
+    skin: activeSkin(u),
     pseudo: u.pseudo,
     avatar: u.avatar_id ? `/media/${u.avatar_id}` : null,
     role: u.role,
@@ -196,4 +203,5 @@ module.exports = {
   Presence,
   canPost,
   publicUser,
+  activeSkin,
 };

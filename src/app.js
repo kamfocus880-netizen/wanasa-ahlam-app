@@ -553,6 +553,7 @@ function createApp({ pool, jwtSecret, log = console, publicDir = path.join(__dir
       const msg = shapeMsg({ ...r.rows[0], pseudo: u.pseudo, avatar_id: u.avatar_id, role: u.role });
       await markRead(u, acc.room.id, msg.id);
       await emitToRoom(acc.room.id, 'msg:new', { ...msg, clientId: data.clientId ? String(data.clientId).slice(0, 40) : undefined });
+      await watine.earn(uid, 'comment', 3).catch(() => null);
       reply({ ok: true, message: msg });
     }));
 

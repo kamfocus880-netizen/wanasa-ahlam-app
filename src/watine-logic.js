@@ -1,15 +1,41 @@
 'use strict';
 // Watine — règles pures (pièces, XP, cadeaux, jeux, moments). Aucune I/O ici.
 
+// Catalogue des cadeaux en direct, payés en points (colonne users.coins). Catégories :
+// classic (historiques, ids conservés), flowers, skins (aura appliquée au destinataire), avatars (cadre d'avatar).
+const GIFT_CATEGORIES = ['flowers', 'skins', 'avatars', 'classic'];
+const SKIN_HOURS = 24;
 const GIFTS = {
-  rose: { emoji: '🌹', cost: 10, xp: 2 },
-  heart: { emoji: '💖', cost: 20, xp: 4 },
-  star: { emoji: '⭐', cost: 30, xp: 5 },
-  crown: { emoji: '👑', cost: 100, xp: 15 },
-  diamond: { emoji: '💎', cost: 200, xp: 25 },
-  rocket: { emoji: '🚀', cost: 300, xp: 35 },
-  fireworks: { emoji: '🎆', cost: 500, xp: 50 },
+  // Fleurs / زهور
+  crystal_rose: { emoji: '🌹', cost: 15, xp: 3, cat: 'flowers', fx: 'crystal', fr: 'Rose de cristal', ar: 'وردة كريستال' },
+  dawn_tulip: { emoji: '🌷', cost: 35, xp: 5, cat: 'flowers', fx: 'tulip', fr: 'Tulipe Aurore', ar: 'توليب الفجر' },
+  royal_bouquet: { emoji: '💐', cost: 60, xp: 8, cat: 'flowers', fx: 'bouquet', fr: 'Bouquet Royal', ar: 'باقة ملكية' },
+  petal_rain: { emoji: '🌸', cost: 120, xp: 14, cat: 'flowers', fx: 'petals', fr: 'Pluie de Pétales', ar: 'مطر الورد' },
+  neon_lotus: { emoji: '🪷', cost: 250, xp: 26, cat: 'flowers', fx: 'lotus', fr: 'Lotus Néon', ar: 'لوتس نيون' },
+  // Skins modernes / سكينات : aura autour de la vignette et du profil du destinataire (24 h)
+  skin_neon: { emoji: '⚡', cost: 150, xp: 18, cat: 'skins', skin: 'neon', fr: 'Skin Néon Cyber', ar: 'سكين نيون سايبر' },
+  skin_emerald: { emoji: '💚', cost: 250, xp: 26, cat: 'skins', skin: 'emerald', fr: 'Flamme Émeraude', ar: 'لهب زمردي' },
+  skin_gold: { emoji: '✨', cost: 300, xp: 32, cat: 'skins', skin: 'gold', fr: 'Aura Or Royal', ar: 'هالة ذهبية ملكية' },
+  skin_galaxy: { emoji: '🌌', cost: 400, xp: 40, cat: 'skins', skin: 'galaxy', fr: 'Galaxy Holo', ar: 'مجرة هولو' },
+  // Avatars / أفاتار : cadre d'avatar permanent (jusqu'au prochain)
+  frame_night: { emoji: '🌙', cost: 180, xp: 20, cat: 'avatars', frame: 'night', fr: 'Cadre Nuit Étoilée', ar: 'إطار الليلة المرصعة' },
+  frame_crown: { emoji: '👑', cost: 200, xp: 22, cat: 'avatars', frame: 'crown', fr: 'Cadre Couronne Or', ar: 'إطار التاج الذهبي' },
+  frame_diamond: { emoji: '💎', cost: 350, xp: 36, cat: 'avatars', frame: 'diamond', fr: 'Halo Diamant', ar: 'هالة الماس' },
+  frame_phoenix: { emoji: '🔥', cost: 500, xp: 50, cat: 'avatars', frame: 'phoenix', fr: 'Avatar Phénix', ar: 'أفاتار العنقاء' },
+  // Classiques / كلاسيك
+  rose: { emoji: '🌹', cost: 10, xp: 2, cat: 'classic', fr: 'Rose', ar: 'وردة' },
+  heart: { emoji: '💖', cost: 20, xp: 4, cat: 'classic', fr: 'Cœur', ar: 'قلب' },
+  star: { emoji: '⭐', cost: 30, xp: 5, cat: 'classic', fr: 'Étoile', ar: 'نجمة' },
+  crown: { emoji: '👑', cost: 100, xp: 15, cat: 'classic', fr: 'Couronne', ar: 'تاج' },
+  diamond: { emoji: '💎', cost: 200, xp: 25, cat: 'classic', fr: 'Diamant', ar: 'ماسة' },
+  rocket: { emoji: '🚀', cost: 300, xp: 35, cat: 'classic', fr: 'Fusée', ar: 'صاروخ' },
+  fireworks: { emoji: '🎆', cost: 500, xp: 50, cat: 'classic', fr: 'Feu d’artifice', ar: 'ألعاب نارية' },
 };
+const SKINS = Object.values(GIFTS).filter((g) => g.skin).map((g) => g.skin);
+const FRAMES = Object.values(GIFTS).filter((g) => g.frame).map((g) => g.frame);
+function giftCatalog() {
+  return Object.entries(GIFTS).map(([id, g]) => ({ id, emoji: g.emoji, cost: g.cost, cat: g.cat, fr: g.fr, ar: g.ar, skin: g.skin || null, frame: g.frame || null, fx: g.fx || null }));
+}
 const GIFT_SHARE = 0.5; // part du prix reversée au destinataire
 
 const MOODS = ['joy', 'love', 'calm', 'party', 'focus', 'tired', 'sad'];
@@ -45,9 +71,9 @@ function levelFor(xp) {
 }
 
 function giftTransfer(giftId) {
-  const g = GIFTS[giftId];
+  const g = Object.prototype.hasOwnProperty.call(GIFTS, giftId) ? GIFTS[giftId] : null;
   if (!g) return null;
-  return { id: giftId, emoji: g.emoji, cost: g.cost, toCoins: Math.round(g.cost * GIFT_SHARE), fromXp: g.xp, toXp: g.xp };
+  return { id: giftId, emoji: g.emoji, cost: g.cost, cat: g.cat, skin: g.skin || null, frame: g.frame || null, fx: g.fx || null, fr: g.fr, ar: g.ar, toCoins: Math.round(g.cost * GIFT_SHARE), fromXp: g.xp, toXp: g.xp };
 }
 
 function rewardFor(game, score) {
@@ -132,7 +158,7 @@ function avMime(sniffed, declared) {
 }
 
 module.exports = {
-  GIFTS, GIFT_SHARE, MOODS, DAILY_BONUS, STARTER_COINS, GAME_CAPS, WHEEL, WHEEL_WEIGHTS, WHEEL_FREE_MS, WHEEL_PAID_COST,
+  GIFTS, GIFT_CATEGORIES, SKIN_HOURS, SKINS, FRAMES, giftCatalog, GIFT_SHARE, MOODS, DAILY_BONUS, STARTER_COINS, GAME_CAPS, WHEEL, WHEEL_WEIGHTS, WHEEL_FREE_MS, WHEEL_PAID_COST,
   LIVE_REACTIONS, MOMENT_KINDS, AV_MAX_BYTES: 8 * 1024 * 1024,
   levelFor, giftTransfer, rewardFor, spinWheel, wheelCost, isoDay, dailyAvailable,
   validateMoment, validateComment, validateLiveText, sniffAV, avMime,
@@ -176,3 +202,41 @@ module.exports.stakeFor = stakeFor;
 module.exports.computePayback = computePayback;
 module.exports.Cooldown = Cooldown;
 
+
+// ---------- Économie de points : 4 sources (jeux, temps passé, réactions, commentaires) ----------
+const POINTS = { minute: 5, reaction: 2, comment: 3, gamePlay: 5, gameWin: 25, gameMaxScore: 30, wheelSpin: 3, todDone: 10 };
+const EARN_COOLDOWN_MS = { reaction: 6000, comment: 10000 };
+const ACTIVE_TICK_MS = 60000; // le client envoie un battement par minute d'activité
+const ACTIVE_MIN_MS = 55000;  // le serveur refuse tout battement arrivé moins de 55 s après le précédent
+const ACTIVE_GAP_MS = 180000; // au-delà de 3 min sans battement, la session repart à zéro (pas de rattrapage)
+
+// Horloge d'activité vérifiée côté serveur : 1 minute créditée par intervalle réel ≥ 55 s.
+class ActivityClock {
+  constructor(now = () => Date.now()) { this.now = now; this.last = new Map(); }
+  beat(key) {
+    const t = this.now(); const prev = this.last.get(key);
+    if (prev === undefined || t - prev > ACTIVE_GAP_MS) { this.last.set(key, t); return { credited: false, reason: 'start' }; }
+    if (t - prev < ACTIVE_MIN_MS) return { credited: false, reason: 'too_soon', retryMs: ACTIVE_MIN_MS - (t - prev) };
+    this.last.set(key, t);
+    if (this.last.size > 20000) for (const [k, v] of this.last) if (t - v > ACTIVE_GAP_MS) this.last.delete(k);
+    return { credited: true, minutes: 1, pts: POINTS.minute };
+  }
+}
+
+// Points gagnés à la fin d'une partie en direct (participation + score + bonus du/des gagnant(s)).
+function liveGameAwards(scores) {
+  const list = (scores || []).filter((s) => Number(s.uid) > 0);
+  if (!list.length) return [];
+  const top = Math.max(...list.map((s) => Number(s.pts) || 0));
+  return list.map((s) => {
+    const win = top > 0 && Number(s.pts) === top;
+    return { uid: Number(s.uid), win, pts: POINTS.gamePlay + Math.min(POINTS.gameMaxScore, Math.round((Number(s.pts) || 0) / 2)) + (win ? POINTS.gameWin : 0) };
+  });
+}
+module.exports.POINTS = POINTS;
+module.exports.EARN_COOLDOWN_MS = EARN_COOLDOWN_MS;
+module.exports.ACTIVE_TICK_MS = ACTIVE_TICK_MS;
+module.exports.ACTIVE_MIN_MS = ACTIVE_MIN_MS;
+module.exports.ACTIVE_GAP_MS = ACTIVE_GAP_MS;
+module.exports.ActivityClock = ActivityClock;
+module.exports.liveGameAwards = liveGameAwards;

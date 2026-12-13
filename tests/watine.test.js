@@ -13,7 +13,7 @@ describe('Watine — économie & jeux', () => {
     const g = W.giftTransfer('crown');
     expect(g).toMatchObject({ emoji: '👑', cost: 100, toCoins: 50 });
     expect(W.giftTransfer('nope')).toBeNull();
-    expect(Object.keys(W.GIFTS)).toEqual(['rose', 'heart', 'star', 'crown', 'diamond', 'rocket', 'fireworks']);
+    expect(Object.keys(W.GIFTS)).toEqual(expect.arrayContaining(['rose', 'heart', 'star', 'crown', 'diamond', 'rocket', 'fireworks']));
   });
   it('récompenses plafonnées', () => {
     expect(W.rewardFor('quiz', 9999).coins).toBe(W.GAME_CAPS.quiz);

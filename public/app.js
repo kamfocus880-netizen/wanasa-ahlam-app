@@ -87,6 +87,8 @@
     const a = el('div', 'avatar ' + cls);
     if (user && user.avatar) { const i = el('img'); i.src = user.avatar; i.alt = ''; i.loading = 'lazy'; a.appendChild(i); }
     else a.textContent = initials(user && (user.pseudo || user.name));
+    if (user && user.frame) { a.classList.add('has-frame', 'frame-' + user.frame); a.dataset.frame = user.frame; }
+    if (user && user.skin) a.classList.add('has-skin', 'skin-' + user.skin);
     return a;
   }
   function withDot(a, online) { const d = el('span', 'dot' + (online ? ' on' : '')); a.appendChild(d); return a; }

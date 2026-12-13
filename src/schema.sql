@@ -134,3 +134,11 @@ ALTER TABLE wanasa.moments ENABLE ROW LEVEL SECURITY;
 ALTER TABLE wanasa.moment_likes ENABLE ROW LEVEL SECURITY;
 ALTER TABLE wanasa.moment_comments ENABLE ROW LEVEL SECURITY;
 ALTER TABLE wanasa.gifts ENABLE ROW LEVEL SECURITY;
+
+-- ===== Points (jeux, temps passé, réactions, commentaires), skins & cadres d'avatar =====
+-- Les points sont la colonne existante "coins" ; tout ajout est idempotent (données existantes conservées).
+ALTER TABLE wanasa.users ADD COLUMN IF NOT EXISTS active_minutes integer NOT NULL DEFAULT 0;
+ALTER TABLE wanasa.users ADD COLUMN IF NOT EXISTS points_earned integer NOT NULL DEFAULT 0;
+ALTER TABLE wanasa.users ADD COLUMN IF NOT EXISTS avatar_frame text;
+ALTER TABLE wanasa.users ADD COLUMN IF NOT EXISTS live_skin text;
+ALTER TABLE wanasa.users ADD COLUMN IF NOT EXISTS skin_until timestamptz;

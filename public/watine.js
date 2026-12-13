@@ -37,15 +37,45 @@
       giftReceived: 'وصلتك هدية', you: 'أنت', needCam: 'شغّل الكاميرا أولاً 📷', camStart: 'شغّل كاميرتي / انضم للبث', camStop: 'إيقاف الكاميرا', paysBack: 'يدفع', toViewers: 'للمشاهدين!', paidYou: 'دفع لك (كذبة مكتشفة)', stakeLabel: 'غرامة كل كذبة:', detector: 'كاشف الكذب', more: 'المزيد', wheelFree: 'لفة مجانية!', wheelCost: 'اللفة: 20 🪙', spin: 'أدر العجلة',
     },
   };
+  Object.assign(D.fr, {
+    noViewersGift: 'Personne d’autre dans le salon pour l’instant.', coins: 'Points', noCoins: 'Pas assez de points ✨ — gagne-en en jouant, en restant actif, en réagissant et en commentant !', pts: 'pts',
+    joinSalon: 'Rejoindre le salon', liveRunning: 'Direct en cours', playTogether: 'Rejoins et joue en direct ensemble',
+    gameInProgress: 'Partie en cours :', playNow: 'joue maintenant !',
+    catFlowers: 'Fleurs', catSkins: 'Skins modernes', catAvatars: 'Avatars', catClassic: 'Classiques',
+    giftTo: 'Offrir à :', host: 'hôte', earnInfo: 'Gagne des points : 🎮 Jeux · ⏱ Temps passé (+5/min) · 💬 Commentaires (+3) · ❤️ Réactions (+2)',
+    skinNote: 'Aura appliquée 24 h sur la vignette et le profil', frameNote: 'Cadre d’avatar permanent', pointsTitle: 'Mes points',
+    pointsHow: 'Comment gagner des points ?', srcGames: 'Jeux : victoires et participation (direct, salon et solo)', srcTime: 'Temps passé sur le site : +5 pts par minute active',
+    srcReact: 'Réactions (direct, Moments) : +2 pts (toutes les 6 s max)', srcComment: 'Commentaires (direct, salons, Moments) : +3 pts (toutes les 10 s max)',
+    activeMin: 'minutes actives', earnedTotal: 'points gagnés au total', earnGame: 'Jeu', earnTime: 'Temps passé', earnReaction: 'Réaction', earnComment: 'Commentaire',
+    gameAwards: 'Points de la partie :', winner: 'gagnant', sentSkin: 'a offert le skin', sentFrame: 'a offert le cadre',
+    detBtn: 'Détecteur en direct', detPick: 'Qui passe au détecteur ?', detSelf: 'Moi-même', detQ: 'Question', detQPh: 'Écris ta question…', detRun: '🔍 Lancer le scan',
+    detScanning: 'Analyse en cours…', detPulse: 'Pouls', detVoice: 'Voix', detMicro: 'Micro-expressions', detTruth: 'VÉRITÉ', detLie: 'MENSONGE', detBy: 'Lancé par',
+    detAgain: 'Nouveau scan', detCam: 'jauge caméra utilisée', detBusy: 'Un scan est déjà en cours.', detNeedQ: 'Choisis ou écris une question.', detChat: 'au détecteur :',
+  });
+  Object.assign(D.ar, {
+    noViewersGift: 'لا يوجد أحد آخر في الغرفة حاليًا.', coins: 'نقاط', noCoins: 'نقاطك غير كافية ✨ — اربح نقاطًا باللعب والبقاء نشطًا والتفاعل والتعليق!', pts: 'نقطة',
+    joinSalon: 'انضم للغرفة', liveRunning: 'بث جارٍ', playTogether: 'انضم والعبوا معًا مباشرة',
+    gameInProgress: 'لعبة جارية:', playNow: 'العب الآن!',
+    catFlowers: 'زهور', catSkins: 'سكينات', catAvatars: 'أفاتار', catClassic: 'كلاسيك',
+    giftTo: 'إهداء إلى:', host: 'المضيف', earnInfo: 'اربح نقاطًا: 🎮 الألعاب · ⏱ مدة الاستخدام (+5/دقيقة) · 💬 التعليقات (+3) · ❤️ التفاعلات (+2)',
+    skinNote: 'هالة لمدة 24 ساعة على البطاقة والملف', frameNote: 'إطار أفاتار دائم', pointsTitle: 'نقاطي',
+    pointsHow: 'كيف تربح النقاط؟', srcGames: 'الألعاب: الفوز والمشاركة (مباشر، غرف، فردي)', srcTime: 'مدة الاستخدام: +5 نقاط لكل دقيقة نشاط',
+    srcReact: 'التفاعلات (البث، اللحظات): +2 (كل 6 ثوانٍ كحد أقصى)', srcComment: 'التعليقات (البث، الغرف، اللحظات): +3 (كل 10 ثوانٍ كحد أقصى)',
+    activeMin: 'دقيقة نشاط', earnedTotal: 'مجموع النقاط المكتسبة', earnGame: 'لعبة', earnTime: 'مدة الاستخدام', earnReaction: 'تفاعل', earnComment: 'تعليق',
+    gameAwards: 'نقاط اللعبة:', winner: 'الفائز', sentSkin: 'أهدى سكين', sentFrame: 'أهدى إطار',
+    detBtn: 'كاشف الكذب المباشر', detPick: 'من سيخضع للكاشف؟', detSelf: 'أنا', detQ: 'السؤال', detQPh: 'اكتب سؤالك…', detRun: '🔍 ابدأ الفحص',
+    detScanning: 'جارٍ التحليل…', detPulse: 'النبض', detVoice: 'الصوت', detMicro: 'تعابير دقيقة', detTruth: 'صدق', detLie: 'كذب', detBy: 'بدأه',
+    detAgain: 'فحص جديد', detCam: 'تم استخدام مؤشر الكاميرا', detBusy: 'هناك فحص جارٍ.', detNeedQ: 'اختر أو اكتب سؤالاً.', detChat: 'في كاشف الكذب:',
+  });
   const lang = () => (WA() && WA().S.lang) || localStorage.getItem('wa_lang') || 'ar';
   const T = (k) => (D[lang()] && D[lang()][k]) || D.fr[k] || k;
   const pick = (o) => (o && (o[lang()] || o.fr)) || '';
   const rnd = (a) => a[Math.floor(Math.random() * a.length)];
   const api = (...a) => WA().api(...a);
   const toast = (m) => WA().toast(m);
-  const errMsg = (e) => (e && e.code === 'no_coins' ? T('noCoins') : WA().errText(e && e.code));
+  const errMsg = (e) => (e && e.code === 'no_coins' ? T('noCoins') : e && e.code === 'det_busy' ? T('detBusy') : e && e.code === 'det_question' ? T('detNeedQ') : WA().errText(e && e.code));
 
-  const GIFTS = [
+  let GIFTS = [
     { id: 'rose', emoji: '🌹', cost: 10, fr: 'Rose', ar: 'وردة' },
     { id: 'heart', emoji: '💖', cost: 20, fr: 'Cœur', ar: 'قلب' },
     { id: 'star', emoji: '⭐', cost: 30, fr: 'Étoile', ar: 'نجمة' },
@@ -60,12 +90,48 @@
   const st = { tab: localStorage.getItem('watine_tab') || 'home', stats: null, lives: [], moments: [], momentsMore: false, socket: null, live: null };
 
   // ---------- stats ----------
-  function setStats(s) { if (!s) return; st.stats = s; renderTop(); if (st.tab === 'home') renderHomeStats(); $$('.coin-balance').forEach((n) => (n.textContent = '🪙 ' + s.coins)); }
+  const ptsText = (n) => '🪙 ' + n + ' ' + T('pts');
+  function setStats(s) { if (!s) return; st.stats = s; renderTop(); if (st.tab === 'home') renderHomeStats(); $('.coin-balance').forEach((n) => (n.textContent = ptsText(s.coins))); if ($('#dlgPoints') && $('#dlgPoints').open) renderPoints(); }
+  async function loadGifts() { try { const r = await api('GET', '/api/watine/gifts'); if (r && r.gifts && r.gifts.length) GIFTS = r.gifts; } catch {} }
+  function renderPoints() {
+    const s = st.stats || {};
+    $('#ptBig').textContent = ptsText(s.coins == null ? '…' : s.coins);
+    $('#ptSub').textContent = (s.activeMinutes || 0) + ' ' + T('activeMin') + ' · ' + (s.pointsEarned || 0) + ' ' + T('earnedTotal');
+    const ul = $('#ptList'); ul.textContent = '';
+    for (const [ico, k] of [['🎮', 'srcGames'], ['⏱', 'srcTime'], ['❤️', 'srcReact'], ['💬', 'srcComment']]) { const li = el('li'); li.append(el('span', 'pt-ico', ico), el('span', '', T(k))); ul.appendChild(li); }
+  }
+  function openPoints() { renderPoints(); $('#dlgPoints').showModal(); }
+  function earnFx(m) {
+    if (!m || !m.pts) return;
+    const anchor = $('#liveRoom') && !$('#liveRoom').hidden ? $('#lrFx') : null;
+    const f = el('span', 'earn-fx', '+' + m.pts + ' ' + T('pts') + ' · ' + T({ game: 'earnGame', time: 'earnTime', reaction: 'earnReaction', comment: 'earnComment' }[m.source] || 'pts'));
+    (anchor || document.body).appendChild(f); setTimeout(() => f.remove(), 2200);
+    const pill = $('#wTopCoins'); if (pill) { pill.classList.remove('bump'); void pill.offsetWidth; pill.classList.add('bump'); }
+  }
+  // Temps passé : battement toutes les 60 s quand l'onglet est visible et qu'il y a eu une activité récente.
+  let lastAct = Date.now();
+  ['pointerdown', 'keydown', 'scroll', 'touchstart'].forEach((ev) => window.addEventListener(ev, () => { lastAct = Date.now(); }, { passive: true }));
+  setInterval(() => {
+    const s = st.socket; if (!s || !s.connected || !(WA() && WA().S.me)) return;
+    const inLive = window.Salon && window.Salon.state;
+    if (document.visibilityState !== 'visible' || (!inLive && Date.now() - lastAct > 5 * 60000)) return;
+    s.emit('watine:heartbeat', {}, () => {});
+  }, 60000);
+  function renderBanner() {
+    const b = $('#liveBanner'); if (!b) return;
+    const inLive = window.Salon && window.Salon.state;
+    const l = st.lives[0];
+    b.hidden = !l || !!inLive || st.tab === 'messages';
+    if (!l) return;
+    b.textContent = '';
+    b.append(el('span', 'live-badge', 'LIVE'), el('span', 'lb-txt', (st.lives.length > 1 ? st.lives.length + ' · ' : '') + l.title + ' — ' + l.host.pseudo), el('span', 'lb-cta', '▶ ' + T('joinSalon')));
+    b.onclick = () => window.Salon.join(l);
+  }
   async function loadStats() { try { const r = await api('GET', '/api/watine/me'); setStats(r.stats); } catch {} }
 
   function renderTop() {
     const s = st.stats; const me = WA() && WA().S.me;
-    $('#wTopCoins').textContent = '🪙 ' + (s ? s.coins : '…');
+    $('#wTopCoins').textContent = ptsText(s ? s.coins : '…');
     $('#wTopLevel').textContent = '⭐ ' + (s ? s.level : '…');
     const av = $('#wTopAvatar'); av.textContent = '';
     if (me) { const a = WA().avatar(me); av.append(...a.childNodes); }
@@ -78,6 +144,7 @@
     $$('.wnav button').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
     $$('.wpage').forEach((p) => (p.hidden = p.dataset.page !== tab));
     $('#main').hidden = tab !== 'messages';
+    renderBanner();
     $('#wTop').hidden = tab === 'messages';
     if (tab === 'home') renderHome();
     if (tab === 'live') renderLiveList();
@@ -151,7 +218,7 @@
     if (l.lie) top.appendChild(el('span', 'pill', '🕵️'));
     if (l.fines) top.appendChild(el('span', 'pill', '🚨 ' + l.fines));
     top.appendChild(el('span', 'pill', '💰 ' + (l.stake || 30)));
-    c.append(top, el('strong', '', l.title), el('span', 'muted small', l.host.pseudo + (l.gifts ? ' · 🎁 ' + l.gifts : '')));
+    c.append(top, el('strong', '', l.title), el('span', 'muted small', l.host.pseudo + (l.gifts ? ' · 🎁 ' + l.gifts : '')), el('span', 'join-cta', '▶ ' + T('joinSalon') + ' · 🎮 ' + T('playTogether')));
     c.addEventListener('click', () => window.Salon.join(l));
     return c;
   }
@@ -161,17 +228,44 @@
     for (const l of st.lives) box.appendChild(liveCard(l));
     renderHomeLives();
   }
-  function onLiveList(list) { st.lives = list || []; if (st.tab === 'live') renderLiveList(); if (st.tab === 'home') { renderHomeLives(); renderHomeStats(); } }
+  function onLiveList(list) { st.lives = list || []; renderBanner(); if (st.tab === 'live') renderLiveList(); if (st.tab === 'home') { renderHomeLives(); renderHomeStats(); } }
 
-  function openGifts(onPick) {
-    const g = $('#giftGrid'); g.textContent = '';
-    for (const x of GIFTS) {
-      const b = el('button', 'gift-item'); b.type = 'button';
-      b.append(el('span', 'gift-e', x.emoji), el('span', 'small', pick(x)), el('span', 'pill', '🪙 ' + x.cost));
-      b.addEventListener('click', () => { $('#dlgGifts').close(); onPick(x); });
-      g.appendChild(b);
+  const CAT_LABEL = { flowers: 'catFlowers', skins: 'catSkins', avatars: 'catAvatars', classic: 'catClassic' };
+  let giftCat = 'flowers';
+  // opts.recipients = [{ sid, user, host }] (direct) ; opts.to = sid par défaut. onPick(gift, toSid)
+  function openGifts(onPick, opts = {}) {
+    const recips = opts.recipients || [];
+    let to = opts.to || (recips[0] && recips[0].sid) || null;
+    const toBox = $('#giftTo'); toBox.textContent = ''; toBox.hidden = !recips.length;
+    if (recips.length) {
+      toBox.appendChild(el('span', 'small muted', T('giftTo')));
+      for (const r of recips) {
+        const b = el('button', 'chip gift-to-chip' + (r.sid === to ? ' active' : '')); b.type = 'button';
+        b.append(WA().avatar(r.user, 'sm'), el('span', '', (r.host ? '👑 ' : '') + (r.user.pseudo || '')));
+        b.addEventListener('click', () => { to = r.sid; $$('.gift-to-chip', toBox).forEach((x) => x.classList.toggle('active', x === b)); });
+        toBox.appendChild(b);
+      }
     }
-    $$('.coin-balance').forEach((n) => (n.textContent = '🪙 ' + (st.stats ? st.stats.coins : '…')));
+    const cats = [...new Set(GIFTS.map((g) => g.cat || 'classic'))];
+    if (!cats.includes(giftCat)) giftCat = cats[0];
+    const tabs = $('#giftTabs'); tabs.textContent = '';
+    const draw = () => {
+      $$('.gift-tab', tabs).forEach((x) => x.classList.toggle('active', x.dataset.cat === giftCat));
+      const g = $('#giftGrid'); g.textContent = '';
+      const note = giftCat === 'skins' ? T('skinNote') : giftCat === 'avatars' ? T('frameNote') : '';
+      $('#giftNote').textContent = note; $('#giftNote').hidden = !note;
+      for (const x of GIFTS.filter((y) => (y.cat || 'classic') === giftCat)) {
+        const b = el('button', 'gift-item gift-' + (x.cat || 'classic') + (x.skin ? ' skin-' + x.skin : '') + (x.frame ? ' frame-' + x.frame : '')); b.type = 'button';
+        const poor = st.stats && st.stats.coins < x.cost; if (poor) b.classList.add('poor');
+        b.append(el('span', 'gift-e', x.emoji), el('span', 'small', pick(x)), el('span', 'pill', '🪙 ' + x.cost));
+        b.addEventListener('click', () => { if (poor) return toast(T('noCoins')); $('#dlgGifts').close(); onPick(x, to); });
+        g.appendChild(b);
+      }
+    };
+    for (const c of cats) { const b = el('button', 'gift-tab', T(CAT_LABEL[c] || c)); b.type = 'button'; b.dataset.cat = c; b.addEventListener('click', () => { giftCat = c; draw(); }); tabs.appendChild(b); }
+    draw();
+    $('#giftEarn').textContent = 'ⓘ ' + T('earnInfo');
+    $$('.coin-balance').forEach((n) => (n.textContent = ptsText(st.stats ? st.stats.coins : '…')));
     $('#dlgGifts').showModal();
   }
 
@@ -181,6 +275,7 @@
     s.on('live:list', onLiveList);
     if (window.Salon) window.Salon.bind(s);
     s.on('watine:stats', setStats);
+    s.on('watine:earn', earnFx);
     s.on('watine:gift-received', (g) => { toast(T('giftReceived') + ' ' + g.emoji + ' (+' + g.coins + ' 🪙) — ' + g.from.pseudo); });
     s.on('moment:new', (m) => { if (!st.moments.some((x) => x.id === m.id)) { st.moments.unshift(m); if (st.tab === 'moments') renderMoments(); } });
     s.on('moment:deleted', ({ id }) => { st.moments = st.moments.filter((x) => x.id !== id); if (st.tab === 'moments') renderMoments(); });
@@ -559,20 +654,23 @@
     $('#mPublish').addEventListener('click', publish);
     $('#mText').addEventListener('input', () => { if (pending.kind === 'ai' && !pending.media) pending.kind = 'text'; });
     $('#iaForm').addEventListener('submit', (e) => { e.preventDefault(); const v = $('#iaInput').value.trim(); if (!v) return; $('#iaInput').value = ''; iaSay(v, 'me'); setTimeout(() => iaSay(iaReply(v), 'bot'), 450); });
-    $$('#dlgIA [data-close], #dlgGame [data-close], #dlgGifts [data-close]').forEach((b) => b.addEventListener('click', () => b.closest('dialog').close()));
+    $('#wTopCoins').addEventListener('click', openPoints);
+    $('#dlgIA [data-close], #dlgGame [data-close], #dlgGifts [data-close], #dlgPoints [data-close]').forEach((b) => b.addEventListener('click', () => b.closest('dialog').close()));
   }
   document.addEventListener('watine:socket', (e) => bindSocket(e.detail));
   document.addEventListener('watine:enter', () => {
     $('#wShell').hidden = false; document.body.classList.add('in-app');
     const hash = location.hash.replace('#', '');
     go(['home', 'live', 'games', 'moments', 'messages'].includes(hash) ? hash : st.tab);
-    loadStats(); renderTop();
+    loadStats(); renderTop(); loadGifts();
   });
+  document.addEventListener('salon:open', renderBanner);
+  document.addEventListener('salon:close', () => setTimeout(renderBanner, 0));
   document.addEventListener('watine:logout', () => { if (window.Salon) window.Salon.close(); $('#wShell').hidden = true; document.body.classList.remove('in-app'); });
   document.addEventListener('watine:lang', applyTexts);
   document.addEventListener('watine:me', renderTop);
   bind();
   const gameName = (kind) => { const x = GAMES.find((g) => g.id === kind); return x ? x.ico + ' ' + pick(x) : '🎮'; };
-  window.WatineShell = { go, shareScore, burst, bigGift, openGifts, setStats, T, toast, errMsg, pick, lang, gameName,
+  window.WatineShell = { go, shareScore, burst, bigGift, openGifts, setStats, T, toast, errMsg, pick, lang, gameName, openPoints, get gifts() { return GIFTS; },
     data: { GAMES, QUIZ, TOL, TRUTHS, DARES, WHEEL_LABELS, COMPLIMENTS } };
 })();

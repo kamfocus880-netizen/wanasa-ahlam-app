@@ -46,13 +46,15 @@
     <header id="wTop" class="wtop">
       <div class="brand"><img src="/icons/icon.svg" alt="" width="38" height="38" /><div><strong>Watine</strong><span>واتين</span></div></div>
       <div class="wtop-right">
-        <span class="pill coin" id="wTopCoins">🪙 …</span>
+        <button type="button" class="pill coin pts-btn" id="wTopCoins" title="Points · نقاط">🪙 …</button>
         <span class="pill lvl" id="wTopLevel">⭐ …</span>
         <button class="icon-btn" id="wTopLang" type="button" aria-label="langue">🌐</button>
         <button class="icon-btn" id="wTopTheme" type="button" aria-label="thème">◐</button>
         <button class="avatar-btn" id="wTopAvatar" type="button" aria-label="profil"></button>
       </div>
     </header>
+
+    <button type="button" class="live-banner" id="liveBanner" hidden></button>
 
     <section class="wpage" data-page="home" hidden>
       <div class="glass hero">
@@ -150,6 +152,7 @@
       <button type="button" class="lr-btn" id="lrCam" title="Changer de caméra">🔄</button>
       <button type="button" class="lr-btn" id="lrMic" title="Micro">🎤</button>
       <button type="button" class="lr-btn" id="lrGames" title="Jeux / ألعاب" aria-label="Jeux">🎮</button>
+      <button type="button" class="lr-btn" id="lrDet" title="Détecteur / كاشف الكذب" aria-label="Détecteur">🔍</button>
       <button type="button" class="lr-btn" id="lrGift" title="Cadeaux">🎁</button>
       <button type="button" class="lr-btn" id="lrHeart" title="J'aime">❤️</button>
     </div>
@@ -159,11 +162,19 @@
       <p class="small lg-pick-note" id="lgPickNote"></p>
       <div class="lg-pick-list" id="lgPickList"></div>
     </div>
+    <div class="lr-floats" id="lrFloats">
     <section class="lr-game" id="lrGamePanel" hidden aria-live="polite">
       <header class="lg-head" id="lgHead"><span class="lg-dot"></span><strong id="lgTitle"></strong><span class="lg-meta small" id="lgMeta"></span>
         <button type="button" class="lg-icon" id="lgMin" aria-label="minimize">▁</button><button type="button" class="lg-icon" id="lgClose" aria-label="close">✕</button></header>
       <div class="lg-body" id="lgBody"></div>
     </section>
+    <!-- Détecteur de mensonge en direct : mini-interface synchronisée -->
+    <section class="lr-game lr-det" id="lrDetPanel" hidden aria-live="polite">
+      <header class="lg-head" id="ldHead"><span class="lg-dot"></span><strong id="ldTitle"></strong><span class="lg-meta small" id="ldMeta"></span>
+        <button type="button" class="lg-icon" id="ldMin" aria-label="minimize">▁</button><button type="button" class="lg-icon" id="ldClose" aria-label="close">✕</button></header>
+      <div class="lg-body" id="ldBody"></div>
+    </section>
+    </div>
     <div class="lr-bottom">
       <div class="lr-chat" id="lrChat"></div>
       <div class="lr-reacts" id="lrReacts"></div>
@@ -173,8 +184,19 @@
 
   <dialog id="dlgGifts" class="sheet glass-sheet">
     <div class="row between"><h2 data-w="gifts"></h2><span class="pill coin coin-balance">🪙</span></div>
+    <p class="small muted gift-earn" id="giftEarn"></p>
+    <div class="gift-to" id="giftTo" hidden></div>
+    <div class="gift-tabs" id="giftTabs"></div>
+    <p class="small gift-note" id="giftNote" hidden></p>
     <div class="gift-grid" id="giftGrid"></div>
     <div class="row end"><button class="btn ghost" type="button" data-close>✕</button></div>
+  </dialog>
+  <dialog id="dlgPoints" class="sheet glass-sheet">
+    <div class="row between"><h2>✨ <span data-w="pointsTitle"></span></h2><button class="icon-btn" type="button" data-close>✕</button></div>
+    <div class="pt-big" id="ptBig"></div>
+    <p class="small muted" id="ptSub"></p>
+    <h3 data-w="pointsHow"></h3>
+    <ul class="pt-list" id="ptList"></ul>
   </dialog>
   <dialog id="dlgGame" class="sheet glass-sheet">
     <div class="row between"><h2 id="gameTitle"></h2><button class="icon-btn" type="button" data-close>✕</button></div>
@@ -280,5 +302,6 @@
   <script src="/salon.js"></script>
   <script src="/watine.js"></script>
   <script src="/live-games.js"></script>
+  <script src="/live-detect.js"></script>
 </body>
 </html>

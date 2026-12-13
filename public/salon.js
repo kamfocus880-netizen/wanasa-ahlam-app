@@ -28,11 +28,20 @@
       g.addEventListener('click', () => sendGift(sid)); t.box.appendChild(g);
     } else t.box.classList.add('self');
     if (m.host) t.box.classList.add('host');
-    t.name.textContent = (m.host ? '👑 ' : '') + (m.user.pseudo || '') + (sid === R.self ? ' (' + T('you') + ')' : '');
+    decorate(t, m);
     $('#lrGrid').appendChild(t.box);
     R.tiles.set(sid, t);
     layout();
     return t;
+  }
+  const FRAME_ICO = { crown: '👑', diamond: '💎', night: '🌙', phoenix: '🔥' };
+  // Skin (aura) et cadre d'avatar reçus en cadeau : appliqués à la vignette du participant.
+  function decorate(t, m) {
+    const u = (m && m.user) || {};
+    [...t.box.classList].filter((c) => c.startsWith('skin-') || c.startsWith('frame-')).forEach((c) => t.box.classList.remove(c));
+    if (u.skin) t.box.classList.add('skin-' + u.skin);
+    if (u.frame) t.box.classList.add('frame-' + u.frame);
+    t.name.textContent = (m && m.host ? '👑 ' : '') + (u.frame && FRAME_ICO[u.frame] ? FRAME_ICO[u.frame] + ' ' : '') + (u.pseudo || '') + (t.sid === R.self ? ' (' + T('you') + ')' : '');
   }
   function dropTile(sid) { const t = R.tiles.get(sid); if (t) { t.box.remove(); R.tiles.delete(sid); layout(); } }
   function layout() { const n = R ? R.tiles.size : 0; $('#lrGrid').dataset.n = String(Math.min(n, 9)); $('#lrEmpty').hidden = n > 0; }
@@ -240,6 +249,7 @@
       if (m.cam && !R.joinedAt.has('cam:' + sid)) R.joinedAt.set('cam:' + sid, performance.now());
     }
     for (const sid of [...R.tiles.keys()]) if (!R.members.has(sid)) dropTile(sid);
+    for (const [sid, t] of R.tiles) if (R.members.has(sid)) decorate(t, R.members.get(sid));
     counters();
   }
   function addChat(m) {
@@ -259,7 +269,8 @@
     if (R.stream) showSelf();
     syncButtons(); counters();
     R.watch = setInterval(watchdog, 700);
-    document.dispatchEvent(new CustomEvent('salon:open', { detail: { id: R.id, self: R.self, host, game: r.game || null } }));
+    document.dispatchEvent(new CustomEvent('salon:open', { detail: { id: R.id, self: R.self, host, game: r.game || null, det: r.det || null } }));
+    if (!host && r.game && r.game.phase !== 'done') W().toast('🎮 ' + T('gameInProgress') + ' ' + W().gameName(r.game.kind) + ' — ' + T('playNow'));
   }
   function close() {
     if (!R) return;
@@ -290,9 +301,30 @@
   }
   function sendGift(toSid) {
     if (!R) return;
-    const hostEntry = [...R.members.entries()].find(([, m]) => m.host); const to = toSid || (hostEntry && hostEntry[0]);
-    if (to === R.self) return;
-    W().openGifts((x) => socket.emit('live:gift', { id: R.id, gift: x.id, to }, (r) => { if (!r || r.error) return W().toast(W().errMsg({ code: r ? r.error : 'network' })); W().setStats(r.stats); }));
+    const me = window.WA && window.WA.S.me;
+    const seen = new Set();
+    const recipients = [...R.members.entries()].filter(([sid, m]) => sid !== R.self && (!me || m.user.id !== me.id) && !seen.has(m.user.id) && seen.add(m.user.id))
+      .map(([sid, m]) => ({ sid, user: m.user, host: m.host })).sort((a, b) => (b.host ? 1 : 0) - (a.host ? 1 : 0));
+    if (!recipients.length) return W().toast(T('noViewersGift'));
+    const def = toSid && recipients.some((x) => x.sid === toSid) ? toSid : recipients[0].sid;
+    W().openGifts((x, to) => socket.emit('live:gift', { id: R.id, gift: x.id, to: to || def }, (r) => { if (!r || r.error) return W().toast(W().errMsg({ code: r ? r.error : 'network' })); if (r.stats) W().setStats(r.stats); }), { recipients, to: def });
+  }
+  // Effets modernes : fleurs (pluie de pétales), skins (effet plein écran + aura), avatars (cadre animé).
+  function giftFx(m, name) {
+    const fx = $('#lrFx');
+    if (m.cat === 'skins' && m.skin) {
+      const o = el('div', 'stage-skin stage-skin-' + m.skin); o.append(el('div', 'ss-ring'), el('div', 'ss-title', m.emoji + ' ' + name), el('div', 'ss-sub', '→ ' + m.to.pseudo));
+      fx.appendChild(o); setTimeout(() => o.remove(), 3600); W().burst(m.emoji, 8, fx);
+    } else if (m.cat === 'avatars' && m.frame) {
+      const o = el('div', 'stage-frame frame-' + m.frame); const av = window.WA.avatar(m.to, 'lg'); av.classList.add('has-frame', 'frame-' + m.frame);
+      o.append(av, el('div', 'ss-title', m.emoji + ' ' + name), el('div', 'ss-sub', m.to.pseudo));
+      fx.appendChild(o); setTimeout(() => o.remove(), 3600); W().burst('✨', 10, fx);
+    } else if (m.cat === 'flowers') {
+      W().bigGift(m.emoji, m.from.pseudo + ' → ' + m.to.pseudo + ' · ' + name, fx);
+      const n = m.fx === 'petals' || m.fx === 'lotus' ? 26 : 12;
+      for (let i = 0; i < n; i++) { const p = el('span', 'petal', m.fx === 'lotus' ? '🪷' : i % 3 ? '🌸' : m.emoji); p.style.left = Math.random() * 100 + '%'; p.style.animationDelay = (Math.random() * 1.6) + 's'; p.style.fontSize = (16 + Math.random() * 20) + 'px'; fx.appendChild(p); setTimeout(() => p.remove(), 4800); }
+    } else W().bigGift(m.emoji, m.from.pseudo + ' → ' + m.to.pseudo + ' ' + m.emoji, fx);
+    const t = R.tiles.get(m.toSid); if (t) { t.box.classList.add('gifted'); setTimeout(() => t.box.classList.remove('gifted'), 2200); }
   }
   function paybackOverlay(p) {
     const o = el('div', 'payback');
@@ -324,15 +356,22 @@
       if (!R || R.id !== m.id) return;
       if (m.system === 'joined') addChat({ user: m.user, text: T('joined'), system: true });
       else if (m.system === 'game') addChat({ user: m.user, text: T('lgStarted') + ' ' + W().gameName(m.game) + ' 🎮', system: true, kind: 'game' });
+      else if (m.system === 'detector') addChat({ user: m.user, text: '🔍 ' + (m.target ? m.target.pseudo : '') + ' ' + T('detChat') + ' ' + (m.verdict === 'lie' ? '🚨 ' + T('detLie') : '✅ ' + T('detTruth')) + ' ' + m.pct + ' %' + (m.question ? ' — « ' + m.question + ' »' : ''), system: true, kind: m.verdict === 'lie' ? 'fine' : 'game' });
       else if (m.system === 'payback') addChat({ user: m.user, text: T('paysBack') + ' ' + m.total + ' 🪙 ' + T('toViewers') + ' 🚨', system: true, kind: 'fine' });
       else addChat(m);
+    });
+    s.on('live:game:awards', (m) => {
+      if (!R || R.id !== m.id || !m.awards) return;
+      addChat({ user: null, text: '🏆 ' + T('gameAwards') + ' ' + m.awards.map((a) => (a.win ? '👑 ' : '') + (a.pseudo || '') + ' +' + a.pts).join(' · ') + ' ' + T('pts'), system: true, kind: 'game' });
     });
     s.on('live:react', (m) => { if (R && R.id === m.id) W().burst(m.emoji, 3, $('#lrFx')); });
     s.on('live:gift', (m) => {
       if (!R || R.id !== m.id) return;
       R.gifts = m.total; counters();
-      W().bigGift(m.emoji, m.from.pseudo + ' → ' + m.to.pseudo + ' ' + m.emoji, $('#lrFx'));
-      addChat({ user: m.from, text: T('sentGift') + ' ' + m.emoji + ' → ' + m.to.pseudo + ' (' + m.cost + ' 🪙)', kind: 'gift' });
+      const name = m.name ? W().pick(m.name) : m.emoji;
+      giftFx(m, name);
+      const verb = m.cat === 'skins' ? T('sentSkin') : m.cat === 'avatars' ? T('sentFrame') : T('sentGift');
+      addChat({ user: m.from, text: verb + ' ' + m.emoji + ' ' + name + ' → ' + m.to.pseudo + ' (' + m.cost + ' 🪙)', kind: 'gift gift-' + (m.cat || 'classic') });
     });
     s.on('live:lie', (m) => {
       if (!R || R.id !== m.id || m.sid === R.self) return;

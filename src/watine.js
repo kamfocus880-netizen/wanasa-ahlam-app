@@ -3,9 +3,17 @@
 const express = require('express');
 const W = require('./watine-logic');
 const LG = require('./live-games');
+const DET = require('./live-detector');
 
 function attachWatine(ctx) {
   const { app, io, q, auth, wrap, fail, L, presence, pool } = ctx;
+  const opts = ctx.opts || {};
+  const detMs = opts.detectorMs || DET.DET_MS;
+  const detRand = opts.rand || Math.random;
+  const activity = new W.ActivityClock(opts.now);
+  const earnCooldown = { reaction: new W.Cooldown(W.EARN_COOLDOWN_MS.reaction, opts.now), comment: new W.Cooldown(W.EARN_COOLDOWN_MS.comment, opts.now) };
+  const gameEarnLimiter = new L.RateLimiter({ max: 40, windowMs: 3600000 });
+  const detCooldown = new W.Cooldown(opts.detectorCooldownMs || DET.DET_COOLDOWN_MS, opts.now);
   const rewardLimiter = new L.RateLimiter({ max: 30, windowMs: 3600000 });
   const momentLimiter = new L.RateLimiter({ max: 12, windowMs: 600000 });
   const commentLimiter = new L.RateLimiter({ max: 30, windowMs: 600000 });
@@ -16,7 +24,21 @@ function attachWatine(ctx) {
   const gameLimiter = new L.RateLimiter({ max: 20, windowMs: 5000 });
 
   const pub = (u) => L.publicUser(u, presence);
-  const stats = (u) => ({ coins: Number(u.coins || 0), ...W.levelFor(u.xp), mood: u.mood || null, dailyAvailable: W.dailyAvailable(u.mood_day), wheelCost: W.wheelCost(u.wheel_at) });
+  const stats = (u) => ({ coins: Number(u.coins || 0), points: Number(u.coins || 0), ...W.levelFor(u.xp), mood: u.mood || null, dailyAvailable: W.dailyAvailable(u.mood_day), wheelCost: W.wheelCost(u.wheel_at),
+    activeMinutes: Number(u.active_minutes || 0), pointsEarned: Number(u.points_earned || 0), frame: u.avatar_frame || null, skin: L.activeSkin ? L.activeSkin(u) : null, rates: W.POINTS });
+  // Crédite des points réels (persistés) pour l'une des 4 sources : game | time | reaction | comment.
+  async function earn(uid, source, pts, xp = 1) {
+    pts = Math.max(0, Math.round(Number(pts) || 0));
+    if (!uid || !pts) return null;
+    if (earnCooldown[source] && !earnCooldown[source].hit(String(uid)).ok) return null;
+    if (source === 'game' && !gameEarnLimiter.hit(String(uid)).ok) return null;
+    const extra = source === 'time' ? ', active_minutes=active_minutes+1' : '';
+    const r = await q('update wanasa.users set coins=coins+$2, points_earned=points_earned+$2, xp=xp+$3' + extra + ' where id=$1 returning *', [uid, pts, xp]);
+    const u = r.rows[0];
+    if (u) io.to('u:' + uid).emit('watine:stats', stats(u));
+    io.to('u:' + uid).emit('watine:earn', { source, pts, coins: u ? Number(u.coins) : undefined });
+    return { source, pts, stats: u ? stats(u) : null };
+  }
   async function addCoinsXp(uid, coins, xp) {
     const r = await q('update wanasa.users set coins=greatest(0, coins+$2), xp=greatest(0, xp+$3) where id=$1 returning *', [uid, coins, xp]);
     const u = r.rows[0];
@@ -37,12 +59,22 @@ function attachWatine(ctx) {
     const after = await addCoinsXp(from.id, 0, g.fromXp);
     await addCoinsXp(toId, g.toCoins, g.toXp);
     await q('insert into wanasa.gifts (from_id, to_id, gift, cost, context, moment_id) values ($1,$2,$3,$4,$5,$6)', [from.id, toId, giftId, g.cost, context, momentId || null]);
+    let deco = null;
+    if (g.skin || g.frame) {
+      const d = g.skin
+        ? await q("update wanasa.users set live_skin=$2, skin_until=now() + ($3 || ' hours')::interval where id=$1 returning *", [toId, g.skin, String(W.SKIN_HOURS)])
+        : await q('update wanasa.users set avatar_frame=$2 where id=$1 returning *', [toId, g.frame]);
+      const tu = d.rows[0];
+      deco = { uid: Number(toId), skin: g.skin || (tu ? (L.activeSkin ? L.activeSkin(tu) : null) : null), frame: g.frame || (tu ? tu.avatar_frame || null : null) };
+      if (tu) io.emit('user:update', pub(tu));
+    }
     io.to('u:' + toId).emit('watine:gift-received', { from: pub(from), gift: g.id, emoji: g.emoji, coins: g.toCoins, context });
-    return { ok: true, gift: g, stats: stats(after) };
+    return { ok: true, gift: g, stats: after ? stats(after) : null, deco };
   }
 
   // ---------- profil ludique ----------
   app.get('/api/watine/me', auth, (req, res) => res.json({ stats: stats(req.user) }));
+  app.get('/api/watine/gifts', (req, res) => res.json({ categories: W.GIFT_CATEGORIES, gifts: W.giftCatalog(), rates: W.POINTS, skinHours: W.SKIN_HOURS }));
 
   app.post('/api/watine/mood', auth, wrap(async (req, res) => {
     const mood = String((req.body || {}).mood || '');
@@ -60,8 +92,10 @@ function attachWatine(ctx) {
     const rw = W.rewardFor(String(game || ''), score);
     if (!rw) return fail(res, 400, 'bad_game');
     if (!rewardLimiter.hit(String(req.user.id)).ok) return fail(res, 429, 'rate_limited');
-    const u = await addCoinsXp(req.user.id, rw.coins, rw.xp);
-    res.json({ reward: rw, stats: stats(u) });
+    const u = await q('update wanasa.users set coins=coins+$2, points_earned=points_earned+$2, xp=xp+$3 where id=$1 returning *', [req.user.id, rw.coins, rw.xp]).then((r) => r.rows[0]);
+    if (u) io.to('u:' + req.user.id).emit('watine:stats', stats(u));
+    if (rw.coins) io.to('u:' + req.user.id).emit('watine:earn', { source: 'game', pts: rw.coins });
+    res.json({ reward: rw, stats: u ? stats(u) : stats(req.user) });
   }));
 
   app.post('/api/watine/wheel', auth, wrap(async (req, res) => {
@@ -152,6 +186,7 @@ function attachWatine(ctx) {
       await q('insert into wanasa.moment_likes (moment_id, user_id) values ($1,$2) on conflict do nothing', [id, req.user.id]);
       liked = true;
       if (Number(ex.rows[0].user_id) !== Number(req.user.id)) await addCoinsXp(ex.rows[0].user_id, 0, 2);
+      await earn(req.user.id, 'reaction', W.POINTS.reaction);
     }
     const c = await q('select count(*)::int n from wanasa.moment_likes where moment_id=$1', [id]);
     io.emit('moment:likes', { id, likes: c.rows[0].n });
@@ -172,6 +207,7 @@ function attachWatine(ctx) {
     if (!ex.rowCount) return fail(res, 404, 'not_found');
     const r = await q('insert into wanasa.moment_comments (moment_id, user_id, body) values ($1,$2,$3) returning *', [id, req.user.id, v.value]);
     await addCoinsXp(req.user.id, 0, 2);
+    await earn(req.user.id, 'comment', W.POINTS.comment);
     const comment = { id: Number(r.rows[0].id), body: v.value, createdAt: r.rows[0].created_at, user: pub(req.user) };
     io.emit('moment:comment', { id, comment });
     res.json({ comment });
@@ -194,6 +230,7 @@ function attachWatine(ctx) {
   const lieCooldown = new W.Cooldown(W.LIE_COOLDOWN_MS);
   const frameLimiter = new L.RateLimiter({ max: 14, windowMs: 1000 });
   const memberList = (l) => [...l.members.entries()].map(([sid, m]) => ({ sid, user: m.user, cam: m.cam, host: sid === l.hostSid, lie: m.lie }));
+  const pushDet = (l) => io.to('live:' + l.id).emit('live:det', { id: l.id, det: DET.publicScan(l.det) });
   const summary = (l) => ({ id: l.id, title: l.title, host: l.host, viewers: l.members.size - 1, members: l.members.size, startedAt: l.startedAt,
     lie: [...l.members.values()].some((m) => m.lie), gifts: l.gifts, fines: l.fines, stake: l.stake });
   const broadcastList = () => io.emit('live:list', [...lives.values()].map(summary));
@@ -201,7 +238,7 @@ function attachWatine(ctx) {
   function endLive(l, reason) {
     if (!lives.has(l.id)) return;
     lives.delete(l.id);
-    clearTimeout(l.gameTimer); l.game = null;
+    clearTimeout(l.gameTimer); l.game = null; clearTimeout(l.detTimer); l.det = null;
     io.to('live:' + l.id).emit('live:ended', { id: l.id, reason });
     io.in('live:' + l.id).socketsLeave('live:' + l.id);
     broadcastList();
@@ -212,7 +249,16 @@ function attachWatine(ctx) {
   // ---------- Jeux en direct : un jeu partagé par salon, état arbitré ici et diffusé à tous ----------
   const players = (l) => { const seen = new Map(); for (const m of l.members.values()) if (!seen.has(m.uid)) seen.set(m.uid, { uid: m.uid, user: m.user }); return [...seen.values()]; };
   const isGameCtl = (l, sid, u) => l.hostSid === sid || u.role === 'admin' || (!!l.game && l.game.by.uid === Number(u.id));
+  function awardGame(l) {
+    const g = l.game;
+    if (!g || g.awarded || g.phase !== 'done') return;
+    g.awarded = true;
+    const awards = W.liveGameAwards([...g.scores.values()]);
+    for (const a of awards) earn(a.uid, 'game', a.pts, a.win ? 10 : 3).catch(() => {});
+    if (awards.length) io.to('live:' + l.id).emit('live:game:awards', { id: l.id, kind: g.kind, awards: awards.map((a) => ({ ...a, pseudo: ((g.scores.get(a.uid) || {}).user || {}).pseudo })) });
+  }
   function pushGame(l) {
+    awardGame(l);
     io.to('live:' + l.id).emit('live:game', { id: l.id, game: LG.publicState(l.game) });
     clearTimeout(l.gameTimer); l.gameTimer = null;
     const g = l.game;
@@ -278,12 +324,12 @@ function attachWatine(ctx) {
       const tv = W.validateLiveText(data.title);
       const title = tv.ok ? tv.value.slice(0, 60) : (u.pseudo + ' — Direct');
       const l = { id: 'L' + Date.now().toString(36) + (++liveSeq), title, hostUid: uid, hostSid: sid, host: pub(u), members: new Map(),
-        startedAt: new Date().toISOString(), gifts: 0, fines: 0, stake: W.stakeFor(data.stake), giftLog: new Map(), game: null, gameTimer: null };
+        startedAt: new Date().toISOString(), gifts: 0, fines: 0, stake: W.stakeFor(data.stake), giftLog: new Map(), game: null, gameTimer: null, det: null, detTimer: null, detSeq: 0 };
       l.members.set(sid, { uid, user: pub(u), cam: true, lie: null });
       lives.set(l.id, l);
       socket.join('live:' + l.id);
       broadcastList();
-      reply({ ok: true, live: summary(l), members: memberList(l), self: sid, game: null });
+      reply({ ok: true, live: summary(l), members: memberList(l), self: sid, game: null, det: null });
     }));
 
     socket.on('live:end', guard(async (u, data, reply) => {
@@ -303,7 +349,7 @@ function attachWatine(ctx) {
         io.to('live:' + l.id).emit('live:chat', { id: l.id, system: 'joined', user: pub(u), at: new Date().toISOString() });
         pushMembers(l); broadcastList();
       }
-      reply({ ok: true, live: summary(l), members: memberList(l), self: sid, game: LG.publicState(l.game) });
+      reply({ ok: true, live: summary(l), members: memberList(l), self: sid, game: LG.publicState(l.game), det: DET.publicScan(l.det) });
     }));
 
     socket.on('live:leave', guard(async (u, data, reply) => { leave(liveOf(data.id)); reply({ ok: true }); }));
@@ -335,7 +381,8 @@ function attachWatine(ctx) {
       const v = W.validateLiveText(data.text);
       if (!v.ok) return reply({ error: v.error });
       io.to('live:' + l.id).emit('live:chat', { id: l.id, user: pub(u), text: v.value, at: new Date().toISOString() });
-      reply({ ok: true });
+      const e = await earn(uid, 'comment', W.POINTS.comment);
+      reply({ ok: true, earned: e ? e.pts : 0 });
     }));
 
     socket.on('live:react', guard(async (u, data, reply) => {
@@ -343,7 +390,8 @@ function attachWatine(ctx) {
       if (!l || !l.members.has(sid) || !W.LIVE_REACTIONS.includes(data.emoji)) return reply({ error: 'bad_reaction' });
       if (!reactLimiter.hit(String(uid)).ok) return reply({ error: 'rate_limited' });
       io.to('live:' + l.id).emit('live:react', { id: l.id, emoji: data.emoji, sid });
-      reply({ ok: true });
+      const e = await earn(uid, 'reaction', W.POINTS.reaction);
+      reply({ ok: true, earned: e ? e.pts : 0 });
     }));
 
     socket.on('live:gift', guard(async (u, data, reply) => {
@@ -355,7 +403,12 @@ function attachWatine(ctx) {
       if (r.error) return reply({ error: r.error });
       l.gifts += r.gift.cost;
       const log = l.giftLog.get(target.uid) || []; log.push({ from: uid, at: Date.now() }); l.giftLog.set(target.uid, log.slice(-50));
-      io.to('live:' + l.id).emit('live:gift', { id: l.id, from: pub(u), to: target.user, toSid, gift: r.gift.id, emoji: r.gift.emoji, cost: r.gift.cost, total: l.gifts });
+      if (r.deco) {
+        for (const m of l.members.values()) if (m.uid === target.uid) m.user = { ...m.user, skin: r.deco.skin, frame: r.deco.frame };
+        pushMembers(l);
+      }
+      const toUser = (l.members.get(toSid) || target).user;
+      io.to('live:' + l.id).emit('live:gift', { id: l.id, from: pub(u), to: toUser, toSid, gift: r.gift.id, emoji: r.gift.emoji, cost: r.gift.cost, cat: r.gift.cat, skin: r.gift.skin, frame: r.gift.frame, fx: r.gift.fx, name: { fr: r.gift.fr, ar: r.gift.ar }, total: l.gifts });
       reply({ ok: true, stats: r.stats });
     }));
 
@@ -403,8 +456,11 @@ function attachWatine(ctx) {
       if (!l || !l.members.has(sid)) return reply({ error: 'live_not_found' });
       if (!l.game) return reply({ error: 'no_game' });
       if (!gameLimiter.hit(String(uid)).ok) return reply({ error: 'rate_limited' });
-      const r = LG.act(l.game, { uid, sid, user: pub(u), controller: isGameCtl(l, sid, u) }, String(data.action || ''), data, players(l), Date.now());
+      const action = String(data.action || '');
+      const r = LG.act(l.game, { uid, sid, user: pub(u), controller: isGameCtl(l, sid, u) }, action, data, players(l), Date.now());
       if (r.error) return reply({ error: r.error });
+      if (l.game.kind === 'wheel' && action === 'spin') earn(uid, 'game', W.POINTS.wheelSpin).catch(() => {});
+      if (l.game.kind === 'tod' && action === 'done') earn(uid, 'game', W.POINTS.todDone).catch(() => {});
       pushGame(l);
       reply({ ok: true, game: LG.publicState(l.game) });
     }));
@@ -419,6 +475,47 @@ function attachWatine(ctx) {
       reply({ ok: true });
     }));
 
+    // Temps passé sur le site : un battement par minute, vérifié côté serveur (≥ 55 s réelles entre deux crédits).
+    socket.on('watine:heartbeat', guard(async (u, data, reply) => {
+      const b = activity.beat(String(uid));
+      if (!b.credited) return reply({ ok: true, credited: 0, reason: b.reason });
+      const e = await earn(uid, 'time', W.POINTS.minute, 1);
+      reply({ ok: true, credited: e ? e.pts : 0, stats: e && e.stats });
+    }));
+
+    // Détecteur de mensonge en direct : cible + question → scan animé chez tous → verdict diffusé + chat.
+    socket.on('live:det:start', guard(async (u, data, reply) => {
+      const l = liveOf(data.id);
+      if (!l || !l.members.has(sid)) return reply({ error: 'live_not_found' });
+      if (l.det && !DET.isDone(l.det)) return reply({ error: 'det_busy' });
+      const tSid = data.target && data.target !== 'self' && l.members.has(String(data.target)) ? String(data.target) : sid;
+      const tm = l.members.get(tSid);
+      const made = DET.createScan({ by: { uid, sid, user: pub(u) }, target: { uid: tm.uid, sid: tSid, user: tm.user }, question: data.question, qIdx: data.qIdx,
+        ms: detMs, rand: detRand, lieScore: tm.lie ? tm.lie.score : null, seq: ++l.detSeq });
+      if (made.error) return reply({ error: made.error });
+      if (!detCooldown.hit(String(uid)).ok) return reply({ error: 'cooldown' });
+      clearTimeout(l.detTimer);
+      l.det = made.scan;
+      pushDet(l);
+      const scan = l.det;
+      l.detTimer = setTimeout(() => {
+        if (lives.get(l.id) !== l || l.det !== scan) return;
+        pushDet(l);
+        io.to('live:' + l.id).emit('live:chat', { id: l.id, system: 'detector', user: scan.by.user, target: scan.target.user, verdict: scan.verdict, pct: scan.pct, question: scan.question, qIdx: scan.qIdx, at: new Date().toISOString() });
+      }, detMs + 20);
+      if (l.detTimer.unref) l.detTimer.unref();
+      reply({ ok: true, det: DET.publicScan(l.det) });
+    }));
+    socket.on('live:det:close', guard(async (u, data, reply) => {
+      const l = liveOf(data.id);
+      if (!l || !l.members.has(sid)) return reply({ error: 'live_not_found' });
+      if (!l.det) return reply({ ok: true });
+      if (!(l.hostSid === sid || u.role === 'admin' || l.det.by.uid === Number(uid) || DET.isDone(l.det))) return reply({ error: 'not_allowed' });
+      clearTimeout(l.detTimer); l.det = null;
+      pushDet(l);
+      reply({ ok: true });
+    }));
+
     socket.on('rtc', (data) => {
       if (!data || typeof data.to !== 'string') return;
       if (sameLive(sid, data.to)) io.to(data.to).emit('rtc', { from: sid, key: String(data.key || '').slice(0, 80), data: data.data });
@@ -429,7 +526,7 @@ function attachWatine(ctx) {
     });
   }
 
-  return { onSocket, stats, lives };
+  return { onSocket, stats, lives, earn };
 }
 
 module.exports = { attachWatine };
