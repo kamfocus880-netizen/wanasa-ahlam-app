@@ -44,6 +44,7 @@
     S.lang = l;
     localStorage.setItem('wa_lang', l);
     applyLang();
+    document.dispatchEvent(new CustomEvent('wa:lang'));
     if (S.me) api('PATCH', '/api/me', { lang: l }).catch(() => {});
   }
   function applyTheme() {
@@ -215,7 +216,7 @@
       top.append(el('span', 'conv-name', r.isDm ? r.name : '# ' + displayRoomName(r)), el('span', 'conv-time', r.last ? fmtShort(r.last.at) : ''));
       const last = el('div', 'conv-last');
       const typing = typingText(r.id);
-      last.appendChild(el('span', '', typing || (r.last ? (r.last.deleted ? t('deletedShort') : r.last.body || (r.last.image ? t('imageShort') : '')) : '')));
+      last.appendChild(el('span', '', typing || (r.last ? (r.last.deleted ? t('deletedShort') : r.last.body || lastMediaLabel(r.last)) : '')));
       if (r.unread) last.appendChild(el('span', 'count', r.unread > 99 ? '99+' : String(r.unread)));
       body.append(top, last);
       li.append(av, body);
@@ -277,6 +278,11 @@
     if (S.socket && last) S.socket.emit('room:read', { roomId: r.id, lastId: last.id });
   }
 
+  function lastMediaLabel(l) {
+    const k = l.kind || (l.image ? 'image' : null); if (!k) return '';
+    const ar = S.lang === 'ar';
+    return ({ voice: '🎤 ' + (ar ? 'رسالة صوتية' : 'Message vocal'), video: '🎬 ' + (ar ? 'فيديو' : 'Vidéo'), audio: '🎵 ' + (ar ? 'موسيقى' : 'Musique'), doc: '📄 ' + (ar ? 'مستند' : 'Document') })[k] || t('imageShort');
+  }
   function renderMessages(scrollBottom) {
     const box = $('#messages');
     if (!S.current) return;
@@ -320,6 +326,7 @@
         img.addEventListener('load', () => { const box = $('#messages'); if (box.scrollHeight - box.scrollTop - box.clientHeight < 400) box.scrollTop = box.scrollHeight; });
         b.appendChild(img);
       }
+      if (m.attachment && m.attachment.kind !== 'image' && window.ChatMedia) { b.appendChild(window.ChatMedia.renderAttachment(m.attachment, mine)); row.classList.add('has-att', 'att-' + m.attachment.kind); }
       if (m.body) b.appendChild(el('div', 'text', m.body));
     }
     b.appendChild(el('div', 'meta', m.pending ? t('sending') : fmtTime(m.createdAt)));
@@ -389,11 +396,11 @@
 
   // ---------- sending ----------
   let sendSeq = 0;
-  function sendMessage(body, mediaId, localPreview) {
+  function sendMessage(body, mediaId, localPreview, attachment) {
     const r = S.current;
     if (!r || !S.socket) return;
     const clientId = 'c' + Date.now() + '-' + ++sendSeq;
-    const pending = { id: clientId, clientId, roomId: r.id, body, image: localPreview || null, pending: true, createdAt: new Date().toISOString(), user: S.me };
+    const pending = { id: clientId, clientId, roomId: r.id, body, image: localPreview || null, attachment: attachment || null, pending: true, createdAt: new Date().toISOString(), user: S.me };
     S.messages.push(pending);
     renderMessages(true);
     S.socket.timeout(15000).emit('msg:send', { roomId: r.id, body, mediaId, clientId }, (err, res) => {
@@ -470,7 +477,7 @@
       const room = S.rooms.find((r) => r.id === m.roomId);
       const tm = S.typing.get(m.roomId); if (tm) tm.delete(m.user.id);
       if (!room) { loadRooms(); return; }
-      room.last = { body: m.body, image: !!m.image, deleted: false, at: m.createdAt };
+      room.last = { body: m.body, image: !!m.image, kind: m.attachment ? m.attachment.kind : null, deleted: false, at: m.createdAt };
       if (S.current && S.current.id === m.roomId) {
         if (!S.messages.some((x) => x.id === m.id || (m.clientId && x.clientId === m.clientId))) {
           S.messages.push(m);
@@ -613,8 +620,7 @@
     $('#msgInput').addEventListener('keydown', (e) => {
       if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && matchMedia('(pointer: fine)').matches) { e.preventDefault(); $('#composer').requestSubmit(); }
     });
-    $('#attachBtn').addEventListener('click', () => $('#fileInput').click());
-    $('#fileInput').addEventListener('change', (e) => { onPickPhoto(e.target.files[0]); e.target.value = ''; });
+    // 📎 / 🎤 : gérés par public/chat-media.js (aperçu obligatoire avant l'envoi, vocaux temps réel)
     $('#meBtn').addEventListener('click', openProfile);
     $('#adminBtn').addEventListener('click', () => openAdmin().catch((err) => toast(errText(err.code))));
     $('#avatarBtn').addEventListener('click', () => $('#avatarInput').click());
@@ -648,7 +654,7 @@
     $('#messages').addEventListener('scroll', (e) => { if (e.target.scrollTop < 40 && S.hasMore && !S.loadingOlder) { S.loadingOlder = true; loadOlder().finally(() => (S.loadingOlder = false)); } });
   }
 
-  window.WA = { get S() { return S; }, api, t, toast, el, avatar, errText, compressImage, openProfile: () => openProfile().catch(() => {}), setLang, toggleTheme, startDm, logout };
+  window.WA = { sendMessage,  get S() { return S; }, api, t, toast, el, avatar, errText, compressImage, openProfile: () => openProfile().catch(() => {}), setLang, toggleTheme, startDm, logout };
 
   async function boot() {
     applyTheme();

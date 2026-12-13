@@ -142,3 +142,8 @@ ALTER TABLE wanasa.users ADD COLUMN IF NOT EXISTS points_earned integer NOT NULL
 ALTER TABLE wanasa.users ADD COLUMN IF NOT EXISTS avatar_frame text;
 ALTER TABLE wanasa.users ADD COLUMN IF NOT EXISTS live_skin text;
 ALTER TABLE wanasa.users ADD COLUMN IF NOT EXISTS skin_until timestamptz;
+
+-- Pièces jointes de la messagerie (vocal, vidéo, musique, document) : nom, type et durée.
+ALTER TABLE wanasa.media ADD COLUMN IF NOT EXISTS name text;
+ALTER TABLE wanasa.media ADD COLUMN IF NOT EXISTS kind text;
+ALTER TABLE wanasa.media ADD COLUMN IF NOT EXISTS duration_ms integer;

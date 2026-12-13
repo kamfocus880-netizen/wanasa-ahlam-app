@@ -233,10 +233,18 @@
         <button class="icon-btn" id="chatMenuBtn" type="button" aria-label="menu" hidden>⋮</button>
       </header>
       <div class="messages" id="messages" aria-live="polite"></div>
+      <div class="attach-sheet" id="attachSheet" hidden role="menu">
+        <button type="button" class="as-item as-media" data-pick="media">📷 Photo / Vidéo</button>
+        <button type="button" class="as-item as-audio" data-pick="audio">🎵 Musique / Audio</button>
+        <button type="button" class="as-item as-doc" data-pick="doc">📄 Document</button>
+      </div>
+      <div class="send-preview" id="sendPreview" hidden aria-live="polite"></div>
+      <div class="rec-bar" id="recBar" hidden aria-live="polite"></div>
       <form class="composer" id="composer" hidden>
-        <input type="file" id="fileInput" accept="image/*" hidden />
-        <button class="icon-btn attach" id="attachBtn" type="button" aria-label="photo">📷</button>
+        <input type="file" id="fileInput" hidden />
+        <button class="icon-btn attach" id="attachBtn" type="button" aria-label="Joindre / إرفاق">📎</button>
         <textarea id="msgInput" rows="1" maxlength="2000"></textarea>
+        <button class="icon-btn mic" id="micBtn" type="button" aria-label="Vocal / رسالة صوتية">🎤</button>
         <button class="send" id="sendBtn" type="submit" aria-label="send">➤</button>
       </form>
       <p class="cannot muted small" id="cannotPost" hidden data-i18n="cannotPost"></p>
@@ -295,6 +303,7 @@
   <script src="/socket.io/socket.io.js"></script>
   <script src="/i18n.js"></script>
   <script src="/app.js"></script>
+  <script src="/chat-media.js"></script>
   <script src="/live-cam.js"></script>
   <script src="/salon.js"></script>
   <script src="/watine.js"></script>

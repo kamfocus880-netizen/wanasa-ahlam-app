@@ -8,6 +8,7 @@ const { Server } = require('socket.io');
 const L = require('./logic');
 const { attachWatine } = require('./watine');
 const WL = require('./watine-logic');
+const ATT = require('./attachments');
 
 function createApp({ pool, jwtSecret, log = console, publicDir = path.join(__dirname, '..', 'public'), rate = {}, maxUsers = 3 }) {
   if (!jwtSecret || jwtSecret.length < 32) throw new Error('JWT_SECRET missing or too short');
@@ -101,12 +102,19 @@ function createApp({ pool, jwtSecret, log = console, publicDir = path.join(__dir
     const v = L.canPost(user, room, { isMember, blockedEitherWay: blocked });
     return { room, isMember, other, ...v, canRead: isMember };
   }
+  // Ancien message sans colonne kind = photo.
+  const mediaKind = (row) => row.media_kind || (!row.media_mime || /^image\//.test(row.media_mime) ? 'image' : /^video\//.test(row.media_mime) ? 'video' : /^audio\//.test(row.media_mime) ? 'audio' : 'doc');
+  const MEDIA_COLS = 'md.mime as media_mime, md.size as media_size, md.name as media_name, md.kind as media_kind, md.duration_ms as media_dur';
   function shapeMsg(row) {
     return {
       id: Number(row.id),
       roomId: Number(row.room_id),
       body: row.deleted ? '' : row.body,
-      image: !row.deleted && row.media_id ? `/media/${row.media_id}` : null,
+      image: !row.deleted && row.media_id && mediaKind(row) === 'image' ? `/media/${row.media_id}` : null,
+      attachment: !row.deleted && row.media_id ? {
+        url: `/media/${row.media_id}`, kind: mediaKind(row), mime: row.media_mime || null, name: row.media_name || null,
+        size: row.media_size != null ? Number(row.media_size) : null, duration: row.media_dur != null ? Number(row.media_dur) : null,
+      } : null,
       deleted: row.deleted,
       createdAt: row.created_at,
       user: {
@@ -263,14 +271,44 @@ function createApp({ pool, jwtSecret, log = console, publicDir = path.join(__dir
     })
   );
 
+  // Pièces jointes de la messagerie : vocal / photo / vidéo / musique / document (≤ 25 Mo), type vérifié par signature.
+  const rawFile = express.raw({ type: () => true, limit: ATT.MAX_BYTES });
+  app.post('/api/media/file', auth, (req, res, next) => {
+    if (Number(req.headers['content-length'] || 0) > ATT.MAX_BYTES) return fail(res, 413, 'file_too_large');
+    rawFile(req, res, (err) => (err ? fail(res, err.type === 'entity.too.large' ? 413 : 400, err.type === 'entity.too.large' ? 'file_too_large' : 'bad_request') : next()));
+  }, wrap(async (req, res) => {
+    if (!uploadLimiter.hit(String(req.user.id)).ok) return fail(res, 429, 'rate_limited');
+    const buf = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+    const c = ATT.classify(buf, { kind: String(req.query.kind || ''), name: String(req.query.name || ''), type: req.headers['content-type'] });
+    if (!c.ok) return fail(res, c.error === 'file_too_large' ? 413 : 400, c.error);
+    const dur = c.kind === 'voice' || c.kind === 'audio' || c.kind === 'video' ? Math.max(0, Math.min(36e5, Math.round(Number(req.query.dur) || 0))) || null : null;
+    const r = await q('insert into wanasa.media (user_id, mime, size, data, name, kind, duration_ms) values ($1,$2,$3,$4,$5,$6,$7) returning id',
+      [req.user.id, c.mime, buf.length, buf, c.name, c.kind, dur]);
+    res.json({ id: r.rows[0].id, url: `/media/${r.rows[0].id}`, kind: c.kind, mime: c.mime, name: c.name, size: buf.length, duration: dur });
+  }));
+
+  // Lecture : en-têtes sûrs (nosniff global, Content-Disposition), plages d'octets (Range) pour l'audio / la vidéo sur iOS.
   app.get('/media/:id', wrap(async (req, res) => {
     if (!/^[0-9a-f-]{36}$/i.test(req.params.id)) return res.sendStatus(404);
-    const r = await q('select mime, data from wanasa.media where id=$1', [req.params.id]);
-    if (!r.rowCount) return res.sendStatus(404);
-    res.setHeader('Content-Type', r.rows[0].mime);
+    const meta = await q('select mime, size, name, kind from wanasa.media where id=$1', [req.params.id]);
+    if (!meta.rowCount) return res.sendStatus(404);
+    const m = meta.rows[0]; const size = Number(m.size);
+    res.setHeader('Content-Type', m.mime);
     res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
-    res.setHeader('Content-Disposition', 'inline');
-    res.end(r.rows[0].data);
+    res.setHeader('Content-Disposition', m.kind ? ATT.disposition(m.kind, m.name || 'fichier') : 'inline');
+    res.setHeader('Accept-Ranges', 'bytes');
+    if (m.kind === 'doc') res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
+    const range = req.headers.range ? ATT.parseRange(req.headers.range, size) : null;
+    if (range === 'invalid') { res.setHeader('Content-Range', `bytes */${size}`); return res.sendStatus(416); }
+    if (range) {
+      const d = await q('select substring(data from $2 for $3) as chunk from wanasa.media where id=$1', [req.params.id, range.start + 1, range.end - range.start + 1]);
+      res.status(206).setHeader('Content-Range', `bytes ${range.start}-${range.end}/${size}`);
+      res.setHeader('Content-Length', String(range.end - range.start + 1));
+      return res.end(d.rows[0].chunk);
+    }
+    const d = await q('select data from wanasa.media where id=$1', [req.params.id]);
+    res.setHeader('Content-Length', String(size));
+    res.end(d.rows[0].data);
   }));
 
   // ---------- rooms & conversations ----------
@@ -282,7 +320,7 @@ function createApp({ pool, jwtSecret, log = console, publicDir = path.join(__dir
          (select count(*)::int from wanasa.messages m
             where m.room_id=r.id and m.id > coalesce(rm.last_read_id,0) and m.user_id is distinct from $1 and not m.deleted
               and m.user_id not in (select blocked_id from wanasa.blocks where blocker_id=$1)) as unread,
-         lm.id as last_id, lm.body as last_body, lm.media_id as last_media, lm.created_at as last_at, lm.deleted as last_deleted,
+         lm.id as last_id, lm.body as last_body, lm.media_id as last_media, lm.created_at as last_at, lm.deleted as last_deleted, (select coalesce(kind, 'image') from wanasa.media where id=lm.media_id) as last_kind,
          ou.id as other_id, ou.pseudo as other_pseudo, ou.avatar_id as other_avatar, ou.role as other_role, ou.last_seen as other_last_seen
        from wanasa.rooms r
        left join wanasa.room_members rm on rm.room_id=r.id and rm.user_id=$1
@@ -300,7 +338,7 @@ function createApp({ pool, jwtSecret, log = console, publicDir = path.join(__dir
         isDm: x.is_dm,
         unread: x.unread,
         last: x.last_id
-          ? { body: x.last_deleted ? '' : x.last_body, image: !x.last_deleted && !!x.last_media, deleted: x.last_deleted, at: x.last_at }
+          ? { body: x.last_deleted ? '' : x.last_body, image: !x.last_deleted && !!x.last_media, kind: !x.last_deleted && x.last_media ? x.last_kind : null, deleted: x.last_deleted, at: x.last_at }
           : null,
         other: x.is_dm && x.other_id
           ? L.publicUser({ id: x.other_id, pseudo: x.other_pseudo, avatar_id: x.other_avatar, role: x.other_role, last_seen: x.other_last_seen }, presence)
@@ -356,8 +394,9 @@ function createApp({ pool, jwtSecret, log = console, publicDir = path.join(__dir
     if (!acc.canRead) return fail(res, 403, 'forbidden');
     const { limit, before } = L.parsePage(req.query);
     const r = await q(
-      `select m.*, u.pseudo, u.avatar_id, u.role from wanasa.messages m
+      `select m.*, u.pseudo, u.avatar_id, u.role, ${MEDIA_COLS} from wanasa.messages m
        left join wanasa.users u on u.id=m.user_id
+       left join wanasa.media md on md.id=m.media_id
        where m.room_id=$1 and ($2::bigint is null or m.id < $2)
          and (m.user_id is null or m.user_id not in (select blocked_id from wanasa.blocks where blocker_id=$3))
        order by m.id desc limit $4`,
@@ -536,18 +575,20 @@ function createApp({ pool, jwtSecret, log = console, publicDir = path.join(__dir
       const a = msgLimiter.hit(String(uid));
       const b = a.ok ? msgMinuteLimiter.hit(String(uid)) : a;
       if (!a.ok || !b.ok) return reply({ error: 'rate_limited' });
-      let mediaId = null;
+      let mediaId = null; let media = null;
       if (data.mediaId) {
-        const m = await q('select id from wanasa.media where id=$1 and user_id=$2', [String(data.mediaId), uid]).catch(() => ({ rowCount: 0 }));
+        const m = await q('select id, mime, size, name, kind, duration_ms from wanasa.media where id=$1 and user_id=$2', [String(data.mediaId), uid]).catch(() => ({ rowCount: 0 }));
         if (!m.rowCount) return reply({ error: 'media_not_found' });
         mediaId = String(data.mediaId);
+        media = m.rows[0];
       }
       const v = L.validateMessage(data.body, !!mediaId);
       if (!v.ok) return reply({ error: v.error });
       const acc = await roomAccess(u, Number(data.roomId));
       if (!acc.ok) return reply({ error: acc.error });
       const r = await q('insert into wanasa.messages (room_id, user_id, body, media_id) values ($1,$2,$3,$4) returning *', [acc.room.id, uid, v.value, mediaId]);
-      const msg = shapeMsg({ ...r.rows[0], pseudo: u.pseudo, avatar_id: u.avatar_id, role: u.role });
+      const msg = shapeMsg({ ...r.rows[0], pseudo: u.pseudo, avatar_id: u.avatar_id, role: u.role,
+        ...(media ? { media_mime: media.mime, media_size: media.size, media_name: media.name, media_kind: media.kind, media_dur: media.duration_ms } : {}) });
       await markRead(u, acc.room.id, msg.id);
       await emitToRoom(acc.room.id, 'msg:new', { ...msg, clientId: data.clientId ? String(data.clientId).slice(0, 40) : undefined });
       await watine.earn(uid, 'comment', 3).catch(() => null);

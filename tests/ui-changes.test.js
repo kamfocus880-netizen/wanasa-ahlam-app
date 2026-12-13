@@ -55,7 +55,7 @@ describe('« صالون جديد » → « La famille »', () => {
   it('libellé remplacé en arabe et en français, rien d’autre touché', () => {
     const i = read('public/i18n.js'); expect(i).not.toContain('صالون جديد'); expect(i).not.toContain('Nouveau salon');
     expect((i.match(/newRoom: 'La famille',/g) || []).length).toBe(2);
-    expect(html).toContain('data-i18n="newRoom"'); expect(read('public/sw.js')).toMatch(/watine-v1[12]/);
+    expect(html).toContain('data-i18n="newRoom"'); expect(read('public/sw.js')).toMatch(/watine-v1[1-3]/);
   });
 });
 describe('Messagerie mobile : barre de navigation masquée quand une conversation est ouverte', () => {
@@ -71,13 +71,13 @@ describe('Messagerie mobile : barre de navigation masquée quand une conversatio
   it('CSS mobile : .wnav masquée si conversation ouverte, conversation plein écran au-dessus de la barre, saisie au-dessus de la zone sûre', () => {
     expect(css).toMatch(/@media \(max-width: 859px\) \{[^}]*body\[data-tab="messages"\]\.in-chat-open \.wnav \{ display: none; \}/);
     expect(css).toMatch(/body\[data-tab="messages"\] #main\.in-chat \{[^}]*position: fixed;[^}]*inset: 0;[^}]*z-index: 3[5-9]/);
-    expect(css).toMatch(/#main\.in-chat \.composer \{ padding-bottom: max\(\.9rem, env\(safe-area-inset-bottom\)\)/);
+    expect(css).toMatch(/#main\.in-chat \.composer \{ margin-bottom: max\(\.6rem, env\(safe-area-inset-bottom\)\)/);
     expect(css).toMatch(/\.sidebar, \.chat \{ height: 100%;/);
     const nav = Number((css.match(/\n\.wnav \{[^}]*z-index: (\d+)/) || [])[1]); expect(nav).toBeLessThan(35);
   });
   it('aucune conversation ouverte d’office en entrant dans la messagerie ; cache SW v12', () => {
     expect(app).not.toContain("openRoom(gen)");
-    expect(read('public/sw.js')).toContain('watine-v12');
+    expect(read('public/sw.js')).toMatch(/watine-v1[2-3]/);
   });
 });
 

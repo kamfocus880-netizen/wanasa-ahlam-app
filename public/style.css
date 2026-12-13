@@ -321,7 +321,7 @@ body[data-tab="messages"] #main { height: calc(100dvh - 84px); }
 body[data-tab="messages"] #main.in-chat { position: fixed; inset: 0; height: auto; z-index: 35; background: var(--surface); } /* au-dessus de la barre du bas */
 @media (max-width: 859px) {
   body[data-tab="messages"].in-chat-open .wnav { display: none; }
-  body[data-tab="messages"] #main.in-chat .composer { padding-bottom: max(.9rem, env(safe-area-inset-bottom)); }
+  body[data-tab="messages"] #main.in-chat .composer { margin-bottom: max(.6rem, env(safe-area-inset-bottom)); }
   body[data-tab="messages"] #main.in-chat .chat-head { padding-top: max(.5rem, env(safe-area-inset-top)); }
 }
 body[data-tab="messages"] .fab { bottom: 18px; }
@@ -653,3 +653,122 @@ body > .float-fx { position: fixed; }
 .user-chip .avatar { position: relative; }
 .user-chip-name { font-size: .7rem; font-weight: 700; max-width: 62px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .user-chip.me .user-chip-name { color: var(--primary); }
+
+/* =====================================================================
+   Watine — messagerie multimédia (vocaux, aperçus) + interface élégante
+   ===================================================================== */
+:root { --lux-1: #a855f7; --lux-2: #ec4899; --lux-gold: #f5c77e; --lux-glow: rgba(236, 72, 153, .35); }
+
+/* --- barre de navigation flottante en verre dépoli --- */
+.wnav { backdrop-filter: blur(18px) saturate(1.4); -webkit-backdrop-filter: blur(18px) saturate(1.4);
+  background: linear-gradient(135deg, rgba(255, 255, 255, .16), rgba(255, 255, 255, .06)), var(--glass);
+  border: 1px solid rgba(245, 199, 126, .35); box-shadow: 0 18px 40px rgba(124, 58, 237, .28), inset 0 1px 0 rgba(255, 255, 255, .25), 0 0 0 1px rgba(168, 85, 247, .12);
+  bottom: max(12px, calc(env(safe-area-inset-bottom) + 6px)); padding: .4rem; }
+.wnav button { position: relative; transition: background .25s, color .25s, transform .25s cubic-bezier(.2, 1.4, .4, 1); -webkit-tap-highlight-color: transparent; }
+.wnav button:active { transform: scale(.94); }
+.wnav button span { transition: transform .25s cubic-bezier(.2, 1.4, .4, 1); }
+.wnav button.active { background: linear-gradient(135deg, var(--lux-1), var(--lux-2)); box-shadow: 0 8px 22px var(--lux-glow), inset 0 1px 0 rgba(255, 255, 255, .3); animation: navPill .35s cubic-bezier(.2, 1.4, .4, 1); }
+.wnav button.active span { transform: translateY(-1px) scale(1.12); }
+@keyframes navPill { from { transform: scale(.85); opacity: .6; } to { transform: scale(1); opacity: 1; } }
+@media (max-width: 859px) { body[data-tab="messages"].in-chat-open .wnav { display: none; } }
+
+/* --- liste des utilisateurs : anneau dégradé lumineux pour les connectés --- */
+.user-chip .avatar { padding: 2px; border-radius: 50%; background: var(--line); transition: transform .2s; }
+.user-chip:has(.dot.on) .avatar { background: conic-gradient(from 210deg, var(--lux-1), var(--lux-2), var(--lux-gold), var(--lux-1)); box-shadow: 0 0 12px var(--lux-glow); }
+.user-chip:active .avatar { transform: scale(.93); }
+.users-strip { background: linear-gradient(180deg, color-mix(in srgb, var(--surface) 92%, var(--lux-1)), var(--surface)); }
+
+/* --- conversations --- */
+.conv { transition: background .2s, transform .15s, box-shadow .2s; margin: .15rem 0; }
+.conv:active { transform: scale(.985); }
+.conv.active { background: linear-gradient(135deg, color-mix(in srgb, var(--lux-1) 14%, transparent), color-mix(in srgb, var(--lux-2) 10%, transparent)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--lux-1) 25%, transparent); }
+.conv .count, .tab .count { background: linear-gradient(135deg, var(--lux-1), var(--lux-2)); color: #fff; box-shadow: 0 3px 10px var(--lux-glow); }
+
+/* --- en-tête du chat --- */
+.chat-head { backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); background: color-mix(in srgb, var(--surface) 86%, transparent); box-shadow: 0 6px 20px rgba(0, 0, 0, .06); }
+.chat-head .back { width: 38px; height: 38px; border-radius: 50%; display: inline-grid; place-items: center; background: color-mix(in srgb, var(--lux-1) 10%, transparent); }
+
+/* --- bulles --- */
+.bubble { box-shadow: 0 3px 12px rgba(0, 0, 0, .07); }
+.msg.me .bubble { background: linear-gradient(135deg, var(--lux-1), var(--lux-2)); color: #fff; box-shadow: 0 6px 18px var(--lux-glow); }
+.bubble .meta { opacity: .75; font-size: .68rem; letter-spacing: .02em; }
+.msg.has-att .bubble { padding: .45rem; min-width: 220px; }
+.msg.has-att .bubble .text { padding: .35rem .3rem 0; }
+
+/* --- barre de saisie en pilule --- */
+.composer { align-items: center; gap: .35rem; margin: 0 .5rem .4rem; border: 1px solid var(--line); border-radius: 28px; background: var(--surface); box-shadow: 0 8px 24px rgba(0, 0, 0, .08); padding: .3rem .35rem .3rem .4rem; }
+.composer textarea { border: 0; background: transparent; padding: .55rem .4rem; }
+.composer textarea:focus { box-shadow: none; }
+.composer .icon-btn { width: 40px; height: 40px; flex: none; }
+.composer .icon-btn.on { background: color-mix(in srgb, var(--lux-1) 16%, transparent); }
+.composer .send { width: 44px; height: 44px; flex: none; background: linear-gradient(135deg, var(--lux-1), var(--lux-2)); box-shadow: 0 6px 18px var(--lux-glow); }
+body.recording #composer { visibility: hidden; height: 0; padding: 0; margin: 0; border: 0; overflow: hidden; }
+
+/* --- feuille « joindre » --- */
+.attach-sheet { display: grid; gap: .35rem; margin: 0 .6rem .4rem; padding: .45rem; border-radius: 20px; background: color-mix(in srgb, var(--surface) 92%, transparent); border: 1px solid var(--line); box-shadow: 0 14px 34px rgba(0, 0, 0, .15); backdrop-filter: blur(14px); animation: sheetUp .22s ease-out; }
+.attach-sheet[hidden] { display: none; }
+.as-item { display: flex; align-items: center; gap: .6rem; border: 0; border-radius: 14px; padding: .7rem .9rem; font: inherit; font-weight: 700; text-align: start; color: var(--ink); background: var(--bg); cursor: pointer; transition: background .15s, transform .15s; }
+.as-item:active { transform: scale(.98); }
+.as-media { background: color-mix(in srgb, #3b82f6 12%, var(--bg)); }
+.as-audio { background: color-mix(in srgb, var(--lux-2) 12%, var(--bg)); }
+.as-doc { background: color-mix(in srgb, #f59e0b 14%, var(--bg)); }
+@keyframes sheetUp { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+
+/* --- aperçu avant envoi --- */
+.send-preview { margin: 0 .6rem .45rem; padding: .6rem; border-radius: 20px; background: var(--surface); border: 1px solid color-mix(in srgb, var(--lux-1) 30%, var(--line)); box-shadow: 0 14px 34px rgba(124, 58, 237, .18); display: grid; gap: .5rem; animation: sheetUp .22s ease-out; max-height: 60dvh; overflow-y: auto; }
+.send-preview[hidden] { display: none; }
+.pv-img, .pv-video { display: block; width: 100%; max-height: 38dvh; object-fit: contain; border-radius: 14px; background: #000; }
+.pv-music, .pv-voice, .pv-doc { display: flex; align-items: center; gap: .7rem; }
+.pv-music-meta { flex: 1; min-width: 0; display: grid; gap: .35rem; }
+.pv-audio { width: 100%; height: 36px; }
+.pv-voice .vplayer { flex: 1; }
+.pv-info { display: flex; justify-content: space-between; gap: .5rem; font-size: .8rem; color: var(--muted); }
+.pv-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; color: var(--ink); }
+.pv-size { flex: none; }
+.pv-caption { width: 100%; border: 1px solid var(--line); border-radius: 999px; padding: .55rem .9rem; background: var(--bg); color: var(--ink); font: inherit; outline: none; }
+.pv-caption:focus { border-color: var(--lux-1); }
+.pv-progress { height: 6px; border-radius: 99px; background: var(--line); overflow: hidden; }
+.pv-progress i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--lux-1), var(--lux-2)); transition: width .2s; }
+.pv-actions { display: flex; justify-content: flex-end; gap: .5rem; }
+.pv-send { box-shadow: 0 6px 18px var(--lux-glow); }
+
+/* --- enregistrement vocal en direct --- */
+.rec-bar { display: flex; align-items: center; gap: .5rem; margin: 0 .5rem max(.5rem, env(safe-area-inset-bottom)); padding: .4rem .5rem; border-radius: 28px; background: var(--surface); border: 1px solid color-mix(in srgb, #ef4444 35%, var(--line)); box-shadow: 0 8px 24px rgba(239, 68, 68, .18); }
+.rec-bar[hidden] { display: none; }
+.rec-dot { width: 12px; height: 12px; border-radius: 50%; background: #ef4444; box-shadow: 0 0 0 0 rgba(239, 68, 68, .6); animation: recPulse 1.2s infinite; flex: none; }
+@keyframes recPulse { 0% { box-shadow: 0 0 0 0 rgba(239, 68, 68, .6); } 70% { box-shadow: 0 0 0 10px rgba(239, 68, 68, 0); } 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); } }
+.rec-time { font-variant-numeric: tabular-nums; font-weight: 800; min-width: 3ch; }
+.rec-wave { flex: 1; display: flex; align-items: center; gap: 2px; height: 32px; min-width: 0; overflow: hidden; }
+.rec-wave i { flex: 1; min-width: 2px; max-width: 5px; height: 10%; border-radius: 3px; background: linear-gradient(180deg, var(--lux-2), var(--lux-1)); transition: height .08s; }
+.rec-btn { flex: none; width: 40px; height: 40px; border-radius: 50%; border: 0; background: var(--bg); font-size: 1.05rem; cursor: pointer; }
+.rec-send { background: linear-gradient(135deg, var(--lux-1), var(--lux-2)); color: #fff; box-shadow: 0 6px 18px var(--lux-glow); }
+
+/* --- lecteurs dans les bulles --- */
+.att { display: block; }
+.att-video { width: 100%; max-width: 320px; max-height: 360px; border-radius: 14px; background: #000; }
+.att-voice { display: flex; align-items: center; gap: .45rem; min-width: 210px; }
+.att-ico { flex: none; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: rgba(255, 255, 255, .22); font-size: 1rem; }
+.msg:not(.me) .att-ico { background: color-mix(in srgb, var(--lux-1) 14%, transparent); }
+.att-ico.music { border-radius: 12px; background: linear-gradient(135deg, var(--lux-1), var(--lux-2)); color: #fff; }
+.vplayer { display: flex; align-items: center; gap: .45rem; flex: 1; min-width: 0; }
+.vp-btn { flex: none; width: 36px; height: 36px; border-radius: 50%; border: 0; background: #fff; color: var(--lux-1); font-weight: 900; font-size: .85rem; cursor: pointer; box-shadow: 0 3px 10px rgba(0, 0, 0, .15); }
+.msg:not(.me) .vp-btn, .send-preview .vp-btn { background: linear-gradient(135deg, var(--lux-1), var(--lux-2)); color: #fff; }
+.vp-wave { flex: 1; display: flex; align-items: center; gap: 2px; height: 30px; min-width: 90px; cursor: pointer; }
+.vp-wave i { flex: 1; min-width: 2px; border-radius: 2px; background: currentColor; opacity: .35; transition: opacity .15s; }
+.vp-wave i.on { opacity: 1; }
+.vplayer.playing .vp-btn { animation: recPulse 1.6s infinite; }
+.vp-time { flex: none; font-size: .72rem; font-variant-numeric: tabular-nums; opacity: .85; }
+.att-music { display: grid; gap: .4rem; min-width: 230px; }
+.att-music-head { display: flex; align-items: center; gap: .55rem; }
+.att-music-meta { flex: 1; min-width: 0; display: grid; }
+.att-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .88rem; }
+.att-size { font-size: .72rem; opacity: .8; }
+.att-dl { flex: none; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; text-decoration: none; color: inherit; background: rgba(255, 255, 255, .2); }
+.msg:not(.me) .att-dl { background: var(--bg); }
+.att-doc { display: flex; align-items: center; gap: .6rem; min-width: 220px; padding: .5rem; border-radius: 14px; text-decoration: none; color: inherit; background: rgba(255, 255, 255, .14); }
+.msg:not(.me) .att-doc { background: var(--bg); }
+.att-doc-meta { flex: 1; min-width: 0; display: grid; }
+.att-badge { flex: none; min-width: 44px; height: 48px; padding: 0 .3rem; border-radius: 10px; display: grid; place-items: center; font-weight: 900; font-size: .72rem; color: #fff; background: #64748b; letter-spacing: .03em; }
+.att-badge.b-pdf { background: #ef4444; } .att-badge.b-doc, .att-badge.b-docx { background: #2563eb; } .att-badge.b-xls { background: #16a34a; }
+.att-badge.b-ppt { background: #ea580c; } .att-badge.b-zip, .att-badge.b-rar { background: #7c3aed; } .att-badge.b-txt, .att-badge.b-csv { background: #0f766e; }
+
