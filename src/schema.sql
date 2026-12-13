@@ -1,6 +1,8 @@
 -- Watine (ex-ونسة احلام) — everything lives in its own schema "wanasa".
 -- Owned by the dedicated role wanasa_app; nothing outside this schema is touched.
--- The schema itself is created once by an admin (see NOTES.md); the app role owns it.
+-- Automatically creates schema "wanasa" on fresh databases if missing.
+
+CREATE SCHEMA IF NOT EXISTS wanasa;
 
 CREATE TABLE IF NOT EXISTS wanasa.media (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -132,4 +134,3 @@ ALTER TABLE wanasa.moments ENABLE ROW LEVEL SECURITY;
 ALTER TABLE wanasa.moment_likes ENABLE ROW LEVEL SECURITY;
 ALTER TABLE wanasa.moment_comments ENABLE ROW LEVEL SECURITY;
 ALTER TABLE wanasa.gifts ENABLE ROW LEVEL SECURITY;
-
