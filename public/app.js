@@ -656,7 +656,7 @@
     $('#messages').addEventListener('scroll', (e) => { if (e.target.scrollTop < 40 && S.hasMore && !S.loadingOlder) { S.loadingOlder = true; loadOlder().finally(() => (S.loadingOlder = false)); } });
   }
 
-  window.WA = { sendMessage,  get S() { return S; }, api, t, toast, el, avatar, errText, compressImage, openProfile: () => openProfile().catch(() => {}), setLang, toggleTheme, startDm, logout };
+  window.WA = { sendMessage, openRoomById: (id) => { const r = (S.rooms || []).find((x) => Number(x.id) === Number(id)); if (r) openRoom(r); return !!r; }, get S() { return S; }, api, t, toast, el, avatar, errText, compressImage, openProfile: () => openProfile().catch(() => {}), setLang, toggleTheme, startDm, logout };
 
   async function boot() {
     applyTheme();

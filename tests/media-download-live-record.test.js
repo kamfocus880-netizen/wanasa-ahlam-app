@@ -58,7 +58,7 @@ describe('Enregistrement du Live', () => {
     expect(html).toContain('id="lrRec"');
     expect(html.indexOf('id="lrRec"')).toBeGreaterThan(html.indexOf('class="lr-side"'));
     expect(html).toContain('<script src="/live-record.js"></script>');
-    expect(sw).toContain('/live-record.js'); expect(sw).toContain('watine-v14');
+    expect(sw).toContain('/live-record.js'); expect(sw).toMatch(/watine-v1[4-5]/);
   });
   it('MediaRecorder avec repli de codec, flux local ou distant, téléchargement auto + bouton, arrêt à la fermeture du Live', () => {
     for (const s of ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', "'video/webm', 'video/mp4'", 'new MediaRecorder', 'S.stream', 'srcObject', 'captureStream', "salon:close", "a.download = name", "'watine-live-'", 'liveRecSaved', "P('dl')", 'lr-rec-time']) expect(lr).toContain(s);

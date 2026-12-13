@@ -147,3 +147,17 @@ ALTER TABLE wanasa.users ADD COLUMN IF NOT EXISTS skin_until timestamptz;
 ALTER TABLE wanasa.media ADD COLUMN IF NOT EXISTS name text;
 ALTER TABLE wanasa.media ADD COLUMN IF NOT EXISTS kind text;
 ALTER TABLE wanasa.media ADD COLUMN IF NOT EXISTS duration_ms integer;
+
+-- Notifications Web Push hors application (un abonnement par appareil / navigateur).
+CREATE TABLE IF NOT EXISTS wanasa.push_subscriptions (
+  id serial PRIMARY KEY,
+  user_id bigint NOT NULL REFERENCES wanasa.users(id) ON DELETE CASCADE,
+  endpoint text NOT NULL UNIQUE,
+  p256dh text NOT NULL,
+  auth text NOT NULL,
+  user_agent text,
+  created_at timestamptz DEFAULT now(),
+  updated_at timestamptz DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS push_subscriptions_user ON wanasa.push_subscriptions (user_id);
+ALTER TABLE wanasa.push_subscriptions ENABLE ROW LEVEL SECURITY;

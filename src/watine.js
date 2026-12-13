@@ -9,6 +9,7 @@ const HEART_COOLDOWN_MS = 2500; // anti-spam du cœur lancé en direct (par util
 
 function attachWatine(ctx) {
   const { app, io, q, auth, wrap, fail, L, presence, pool } = ctx;
+  const push = ctx.push || null; // notifications hors application (facultatif)
   const opts = ctx.opts || {};
   const detMs = opts.detectorMs || DET.DET_MS;
   const detRand = opts.rand || Math.random;
@@ -167,6 +168,7 @@ function attachWatine(ctx) {
     const moment = shapeMoment(r.rows[0]);
     io.emit('moment:new', { ...moment, liked: false });
     res.json({ moment });
+    if (push) push.notifyNews({ id: req.user.id, pseudo: req.user.pseudo }); // « nouvelle » → notification aux autres
   }));
 
   app.delete('/api/moments/:id', auth, wrap(async (req, res) => {
@@ -333,6 +335,7 @@ function attachWatine(ctx) {
       socket.join('live:' + l.id);
       broadcastList();
       reply({ ok: true, live: summary(l), members: memberList(l), self: sid, game: null, det: null });
+      if (push) push.notifyLive({ id: uid, pseudo: u.pseudo }, l.id); // « direct » → notification aux autres
     }));
 
     socket.on('live:end', guard(async (u, data, reply) => {

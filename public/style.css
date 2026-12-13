@@ -836,3 +836,18 @@ body.recording #composer { visibility: hidden; height: 0; padding: 0; margin: 0;
 .live-rec-dl { display: inline-flex; align-items: center; gap: .35rem; padding: .4rem .8rem; border-radius: 999px; color: #fff; text-decoration: none; font-weight: 700; background: linear-gradient(135deg, var(--lux-1), var(--lux-2)); white-space: nowrap; }
 .live-rec-dl .wi { width: 16px; height: 16px; }
 .live-rec-x { border: 0; background: transparent; color: #fff; font-size: 1rem; cursor: pointer; }
+
+/* --- notifications push --- */
+.push-bell { color: var(--muted); }
+.push-bell .wi { width: 21px; height: 21px; }
+.push-bell.on { color: var(--lux-1); background: color-mix(in srgb, var(--lux-1) 14%, transparent); }
+.push-bell.on .wi { animation: bellRing 1.4s ease-in-out 1; transform-origin: 50% 10%; }
+.push-bell.denied { opacity: .55; }
+@keyframes bellRing { 0%, 100% { transform: rotate(0); } 15% { transform: rotate(14deg); } 30% { transform: rotate(-12deg); } 45% { transform: rotate(8deg); } 60% { transform: rotate(-5deg); } 75% { transform: rotate(2deg); } }
+.push-prompt { display: flex; align-items: center; gap: .6rem; margin: .5rem .7rem 0; padding: .55rem .6rem .55rem .7rem; border-radius: 18px; background: color-mix(in srgb, var(--surface) 88%, transparent); border: 1px solid color-mix(in srgb, var(--lux-1) 28%, var(--line)); box-shadow: 0 10px 28px rgba(124, 58, 237, .14); backdrop-filter: blur(14px); font-size: .85rem; animation: sheetUp .25s ease-out; }
+.push-prompt[hidden] { display: none; }
+.push-prompt-ico { flex: none; width: 34px; height: 34px; border-radius: 12px; display: grid; place-items: center; color: #fff; background: linear-gradient(135deg, var(--lux-1), var(--lux-2)); }
+.push-prompt-ico .wi { width: 19px; height: 19px; }
+.push-prompt-text { flex: 1; min-width: 0; line-height: 1.3; }
+.push-prompt-go { flex: none; padding: .45rem .9rem; border-radius: 999px; }
+.push-prompt-x { flex: none; border: 0; background: transparent; color: var(--muted); font-size: 1rem; cursor: pointer; padding: .3rem; }

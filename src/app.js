@@ -7,10 +7,11 @@ const jwt = require('jsonwebtoken');
 const { Server } = require('socket.io');
 const L = require('./logic');
 const { attachWatine } = require('./watine');
+const { createPush } = require('./push');
 const WL = require('./watine-logic');
 const ATT = require('./attachments');
 
-function createApp({ pool, jwtSecret, log = console, publicDir = path.join(__dirname, '..', 'public'), rate = {}, maxUsers = 3 }) {
+function createApp({ pool, jwtSecret, log = console, publicDir = path.join(__dirname, '..', 'public'), rate = {}, maxUsers = 3, push: pushOpt = null, env = process.env }) {
   if (!jwtSecret || jwtSecret.length < 32) throw new Error('JWT_SECRET missing or too short');
   const app = express();
   const server = http.createServer(app);
@@ -24,6 +25,7 @@ function createApp({ pool, jwtSecret, log = console, publicDir = path.join(__dir
   const reportLimiter = new L.RateLimiter({ max: 20, windowMs: 3600000 });
   const startedAt = Date.now();
   const q = (text, params) => pool.query(text, params);
+  const push = pushOpt || createPush({ q, env, log });
 
   // Une seule CSP : notre origine + jsDelivr (MediaPipe) + Google Storage (modèle FaceLandmarker) + WebAssembly.
   const CSP = [
@@ -214,6 +216,22 @@ function createApp({ pool, jwtSecret, log = console, publicDir = path.join(__dir
   }));
 
   app.get('/api/me', auth, (req, res) => res.json({ user: me(req.user) }));
+
+  // ---------- notifications Web Push (hors application) ----------
+  const pushLimiter = new L.RateLimiter({ max: 20, windowMs: 600000 });
+  app.get('/api/push/vapid-key', (req, res) => { res.setHeader('Cache-Control', 'no-store'); res.json({ publicKey: push.publicKey || '', enabled: !!(push.enabled && push.publicKey) }); });
+  app.post('/api/push/subscribe', auth, wrap(async (req, res) => {
+    if (!push.enabled) return fail(res, 503, 'push_disabled');
+    if (!pushLimiter.hit(String(req.user.id)).ok) return fail(res, 429, 'rate_limited');
+    const r = await push.subscribe(req.user.id, req.body || {}, req.headers['user-agent']);
+    if (!r.ok) return fail(res, 400, r.error);
+    res.json({ ok: true });
+  }));
+  app.post('/api/push/unsubscribe', auth, wrap(async (req, res) => {
+    const r = await push.unsubscribe(req.user.id, (req.body || {}).endpoint);
+    if (!r.ok) return fail(res, 400, r.error);
+    res.json({ ok: true });
+  }));
 
   app.patch('/api/me', auth, wrap(async (req, res) => {
     const { pseudo, avatarId, lang } = req.body || {};
@@ -506,7 +524,7 @@ function createApp({ pool, jwtSecret, log = console, publicDir = path.join(__dir
   }));
 
   // ---------- Watine : jeux, moments, cadeaux, Salon Direct ----------
-  const watine = attachWatine({ app, io, q, auth, wrap, fail, L, presence, pool });
+  const watine = attachWatine({ app, io, q, auth, wrap, fail, L, presence, pool, push });
 
   // ---------- Watine — Détecteur de mensonge (page autonome) ----------
   // Le détecteur n'existe que dans le Live (bouton 🔍) : l'ancienne page autonome renvoie vers l'accueil.
@@ -595,6 +613,7 @@ function createApp({ pool, jwtSecret, log = console, publicDir = path.join(__dir
       await emitToRoom(acc.room.id, 'msg:new', { ...msg, clientId: data.clientId ? String(data.clientId).slice(0, 40) : undefined });
       await watine.earn(uid, 'comment', 3).catch(() => null);
       reply({ ok: true, message: msg });
+      push.notifyMessage({ id: uid, pseudo: u.pseudo }, acc.room.id, msg); // en arrière-plan
     }));
 
     socket.on('typing', guard(async (u, data) => {
@@ -620,7 +639,7 @@ function createApp({ pool, jwtSecret, log = console, publicDir = path.join(__dir
     });
   });
 
-  return { app, server, io, presence, watine };
+  return { app, server, io, presence, watine, push };
 }
 
 module.exports = { createApp };
