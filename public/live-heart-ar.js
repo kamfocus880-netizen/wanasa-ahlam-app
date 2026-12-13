@@ -99,7 +99,9 @@
   // ---------- Activation ----------
   async function enable() {
     H.on = true; render(); unlockAudio();
-    const R = window.Salon && window.Salon.state;
+    let R = window.Salon && window.Salon.state;
+    // Pas de seconde ouverture caméra concurrente : on réutilise la caméra du Live, ou on l'ouvre via le même assistant du Live.
+    if (R && !R.stream && window.Salon.ensureCam) { await window.Salon.ensureCam(); if (!H.on) return; R = window.Salon.state; }
     if (!R || !R.stream || !mount()) { H.fallback = true; H.fbKey = 'noCam'; mountFallback(); hud('noCam', true); return; }
     hud('loading', false);
     const seq = ++H.seq;

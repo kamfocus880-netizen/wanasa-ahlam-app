@@ -91,7 +91,7 @@
 
   // ---------- stats ----------
   const ptsText = (n) => '🪙 ' + n + ' ' + T('pts');
-  function setStats(s) { if (!s) return; st.stats = s; renderTop(); if (st.tab === 'home') renderHomeStats(); $('.coin-balance').forEach((n) => (n.textContent = ptsText(s.coins))); if ($('#dlgPoints') && $('#dlgPoints').open) renderPoints(); }
+  function setStats(s) { if (!s) return; st.stats = s; renderTop(); if (st.tab === 'home') renderHomeStats(); $$('.coin-balance').forEach((n) => (n.textContent = ptsText(s.coins))); if ($('#dlgPoints') && $('#dlgPoints').open) renderPoints(); }
   async function loadGifts() { try { const r = await api('GET', '/api/watine/gifts'); if (r && r.gifts && r.gifts.length) GIFTS = r.gifts; } catch {} }
   function renderPoints() {
     const s = st.stats || {};
@@ -655,7 +655,7 @@
     $('#mText').addEventListener('input', () => { if (pending.kind === 'ai' && !pending.media) pending.kind = 'text'; });
     $('#iaForm').addEventListener('submit', (e) => { e.preventDefault(); const v = $('#iaInput').value.trim(); if (!v) return; $('#iaInput').value = ''; iaSay(v, 'me'); setTimeout(() => iaSay(iaReply(v), 'bot'), 450); });
     $('#wTopCoins').addEventListener('click', openPoints);
-    $('#dlgIA [data-close], #dlgGame [data-close], #dlgGifts [data-close], #dlgPoints [data-close]').forEach((b) => b.addEventListener('click', () => b.closest('dialog').close()));
+    $$('#dlgIA [data-close], #dlgGame [data-close], #dlgGifts [data-close], #dlgPoints [data-close]').forEach((b) => b.addEventListener('click', () => b.closest('dialog').close()));
   }
   document.addEventListener('watine:socket', (e) => bindSocket(e.detail));
   document.addEventListener('watine:enter', () => {

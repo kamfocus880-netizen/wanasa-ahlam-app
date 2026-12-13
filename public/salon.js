@@ -17,6 +17,8 @@
     const m = R.members.get(sid) || { user: { pseudo: '…' } };
     const t = { sid, box: el('div', 'tile'), video: el('video'), img: el('img', 'relay'), name: el('div', 'tile-name'), lie: el('div', 'tile-lie'), relayAt: 0, lastTime: -1, lastCheck: 0, rtc: false };
     t.video.playsInline = true; t.video.autoplay = true; t.video.muted = sid === R.self;
+    t.video.setAttribute('playsinline', ''); t.video.setAttribute('webkit-playsinline', ''); t.video.setAttribute('autoplay', '');
+    if (sid === R.self) t.video.setAttribute('muted', '');
     t.img.alt = ''; t.img.hidden = true;
     t.lieFill = el('div'); const bar = el('div', 'tile-lie-bar'); bar.appendChild(t.lieFill);
     t.lieText = el('span', 'tile-lie-text');
@@ -127,22 +129,41 @@
   }
 
   // ---------- caméra locale ----------
-  async function getCam(facing) {
-    return navigator.mediaDevices.getUserMedia({ audio: true, video: { facingMode: { ideal: facing }, width: { ideal: 640 }, height: { ideal: 480 } } })
-      .catch(() => navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: facing } } }));
+  // Replis progressifs (public/live-cam.js) : portrait+micro → caméra+micro → caméra seule.
+  async function getCam(facing, opts) {
+    const md = navigator.mediaDevices;
+    return window.WatineCam.openCamera(md && md.getUserMedia ? md.getUserMedia.bind(md) : null, facing, opts);
+  }
+  // Message précis FR/AR (permission refusée, aucune caméra, caméra occupée…).
+  function camError(e) {
+    const info = window.WatineCam ? window.WatineCam.errorInfo(e) : { fr: String(e && e.message || e), ar: String(e && e.message || e) };
+    try { console.warn('[watine] caméra', e && e.name, e && e.message); } catch { /* */ }
+    return '📷 ' + W().pick({ fr: info.fr, ar: info.ar });
   }
   function showSelf() {
     const t = tileFor(R.self);
-    t.video.srcObject = R.stream; t.video.muted = true; t.box.classList.toggle('mirror', R.facing === 'user');
-    t.video.play().catch(() => {});
+    t.video.srcObject = R.stream; t.video.muted = true; t.video.playsInline = true; t.box.classList.toggle('mirror', R.facing === 'user');
+    const go = () => { const p = t.video.play(); if (p && p.catch) p.catch(() => {}); };
+    go(); t.video.onloadedmetadata = go;
   }
+  // Ouvre la caméra du Live (une seule demande à la fois) ; résout true si la caméra tourne.
   async function camOn() {
-    if (!R || R.stream) return;
-    try { R.stream = await getCam(R.facing); } catch (e) { return W().toast(T('camErr') + (e.message || e)); }
-    showSelf();
-    socket.emit('live:cam', { id: R.id, on: true });
-    for (const sid of R.members.keys()) if (sid !== R.self) sendTo(sid).catch(() => {});
-    syncButtons();
+    if (!R) return false;
+    if (R.stream) return true;
+    if (R.camBusy) return R.camBusy;
+    const cur = R;
+    cur.camBusy = (async () => {
+      let stream;
+      try { stream = await getCam(cur.facing); } catch (e) { W().toast(camError(e)); return false; }
+      if (R !== cur || cur.stream) { stream.getTracks().forEach((t) => t.stop()); return !!(R === cur && cur.stream); }
+      cur.stream = stream;
+      showSelf();
+      socket.emit('live:cam', { id: cur.id, on: true });
+      for (const sid of cur.members.keys()) if (sid !== cur.self) sendTo(sid).catch(() => {});
+      syncButtons();
+      return true;
+    })();
+    try { return await cur.camBusy; } finally { cur.camBusy = null; }
   }
   function camOff() {
     if (!R || !R.stream || R.host) return;
@@ -156,14 +177,19 @@
   }
   async function switchCam() {
     if (!R || !R.stream) return;
+    const prev = R.facing;
     R.facing = R.facing === 'user' ? 'environment' : 'user';
     try {
-      const ns = await getCam(R.facing); const nv = ns.getVideoTracks()[0];
+      // Les téléphones n'ouvrent pas deux caméras à la fois : on libère l'ancienne piste vidéo avant d'ouvrir l'autre.
+      R.stream.getVideoTracks().forEach((t) => { t.stop(); R.stream.removeTrack(t); });
+      const ns = await getCam(R.facing, { audio: false }); const nv = ns.getVideoTracks()[0];
       for (const pc of R.send.values()) { const s = pc.getSenders().find((x) => x.track && x.track.kind === 'video'); if (s) await s.replaceTrack(nv); }
-      R.stream.getVideoTracks().forEach((t) => { t.stop(); R.stream.removeTrack(t); }); R.stream.addTrack(nv);
-      ns.getAudioTracks().forEach((t) => t.stop());
+      R.stream.addTrack(nv);
       showSelf();
-    } catch (e) { W().toast(T('camErr') + (e.message || e)); }
+    } catch (e) {
+      R.facing = prev; W().toast(camError(e));
+      try { const rs = await getCam(prev, { audio: false }); const nv = rs.getVideoTracks()[0]; for (const pc of R.send.values()) { const s = pc.getSenders().find((x) => x.track && x.track.kind === 'video'); if (s) await s.replaceTrack(nv); } R.stream.addTrack(nv); showSelf(); } catch { /* */ }
+    }
   }
   function toggleMic() {
     if (!R || !R.stream) return;
@@ -280,10 +306,14 @@
     for (const pc of [...R.send.values(), ...R.recv.values()]) pc.close();
     R = null; document.dispatchEvent(new CustomEvent('salon:close')); $('#liveRoom').hidden = true; document.body.classList.remove('no-scroll'); $('#lrGrid').textContent = '';
   }
+  let starting = false;
   async function start(title, stake) {
+    if (starting) return;
+    starting = true;
     let stream;
-    try { stream = await getCam('user'); } catch (e) { return W().toast(T('camErr') + (e.message || e)); }
+    try { stream = await getCam('user'); } catch (e) { starting = false; return W().toast(camError(e)); }
     socket.timeout(10000).emit('live:start', { title, stake }, (err, r) => {
+      starting = false;
       if (err || !r || r.error) { stream.getTracks().forEach((t) => t.stop()); return W().toast(W().errMsg(r || { code: 'network' })); }
       open(r, true, stream);
     });
@@ -398,10 +428,10 @@
     $('#lrMic').addEventListener('click', toggleMic);
     $('#lrLieToggle').addEventListener('click', toggleLie);
     $('#lrCamToggle').addEventListener('click', () => (R && R.stream ? camOff() : camOn()));
-    $('#lrCamCta').addEventListener('click', camOn);
+    $('#lrCamCta').addEventListener('click', () => { camOn(); });
     const rx = $('#lrReacts');
     ['❤️', '😂', '😮', '🔥', '👏', '🕵️'].forEach((e) => { const b = el('button', 'react', e); b.type = 'button'; b.addEventListener('click', () => R && socket.emit('live:react', { id: R.id, emoji: e }, () => {})); rx.appendChild(b); });
     window.addEventListener('beforeunload', () => { if (R && socket) socket.emit(R.host ? 'live:end' : 'live:leave', { id: R.id }); });
   }
-  window.Salon = { bind, start, join, close, init, get state() { return R; }, get socket() { return socket; } };
+  window.Salon = { bind, start, join, close, init, ensureCam: camOn, get state() { return R; }, get socket() { return socket; } };
 })();
