@@ -18,6 +18,30 @@
     attach: { fr: 'Joindre un fichier', ar: 'إرفاق ملف' }, failed: { fr: 'Échec de l’envoi.', ar: 'فشل الإرسال.' },
   };
   const P = (k) => (TX[k] && (TX[k][lang()] || TX[k].fr)) || k;
+  // ---------- icônes SVG modernes (style Lucide, trait fin, currentColor) ----------
+  const ICONS = {
+    trash: '<path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/>',
+    stop: '<rect x="6" y="6" width="12" height="12" rx="3" fill="currentColor" stroke="none"/>',
+    mic: '<rect x="9" y="2" width="6" height="13" rx="3"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/>',
+    clip: '<path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/>',
+    play: '<path d="M7.5 4.8v14.4a1 1 0 0 0 1.53.85l11.4-7.2a1 1 0 0 0 0-1.7L9.03 3.95A1 1 0 0 0 7.5 4.8z" fill="currentColor" stroke="currentColor" stroke-width="1.6"/>',
+    pause: '<rect x="6" y="4.5" width="4" height="15" rx="1.4" fill="currentColor" stroke="none"/><rect x="14" y="4.5" width="4" height="15" rx="1.4" fill="currentColor" stroke="none"/>',
+    send: '<path d="m21.5 2.5-11 11"/><path d="m21.5 2.5-7 19-4-8.5-8.5-4z" fill="currentColor" stroke="currentColor" stroke-width="1.6"/>',
+    x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+    image: '<rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.09-3.09a2 2 0 0 0-2.82 0L6 21"/>',
+    music: '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>',
+    doc: '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/>',
+    download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/>',
+  };
+  const NS = 'http://www.w3.org/2000/svg';
+  function svgIcon(name) {
+    const s = document.createElementNS(NS, 'svg');
+    for (const [k, v] of Object.entries({ viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true', focusable: 'false', class: 'wi wi-' + name })) s.setAttribute(k, v);
+    s.innerHTML = ICONS[name] || '';
+    return s;
+  }
+  function icoSpan(cls, name) { const e = el('span', cls); e.appendChild(svgIcon(name)); return e; }
+  function putIcon(node, name) { node.textContent = ''; node.appendChild(svgIcon(name)); }
   const MAX = 25 * 1024 * 1024;
   const MAX_REC_MS = 5 * 60 * 1000;
   const ACCEPT = { media: 'image/*,video/*', audio: 'audio/*,.mp3,.m4a,.wav,.ogg,.aac,.flac', doc: '.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.zip,.rar' };
@@ -71,7 +95,7 @@
   }
   function player(url, durMs, cls) {
     const box = el('div', 'vplayer ' + (cls || ''));
-    const btn = el('button', 'vp-btn', '▶'); btn.type = 'button'; btn.setAttribute('aria-label', 'play');
+    const btn = el('button', 'vp-btn'); putIcon(btn, 'play'); btn.type = 'button'; btn.setAttribute('aria-label', 'play');
     const wave = el('div', 'vp-wave'); const hs = bars(url);
     for (const h of hs) { const i = el('i'); i.style.height = Math.round(h * 100) + '%'; wave.appendChild(i); }
     const time = el('span', 'vp-time', durMs ? fmtDur(durMs) : '0:00');
@@ -87,8 +111,8 @@
       if (a) return a;
       a = new Audio(); a.preload = 'metadata'; a.src = url;
       a.addEventListener('timeupdate', paint); a.addEventListener('loadedmetadata', paint);
-      a.addEventListener('play', () => { btn.textContent = '❚❚'; box.classList.add('playing'); });
-      a.addEventListener('pause', () => { btn.textContent = '▶'; box.classList.remove('playing'); });
+      a.addEventListener('play', () => { putIcon(btn, 'pause'); box.classList.add('playing'); });
+      a.addEventListener('pause', () => { putIcon(btn, 'play'); box.classList.remove('playing'); });
       a.addEventListener('ended', () => { a.currentTime = 0; paint(); });
       return a;
     };
@@ -104,23 +128,43 @@
     return box;
   }
 
+  // ---------- bouton « télécharger » (force ?download=1 → Content-Disposition: attachment) ----------
+  function dlHref(url) {
+    const u = String(url || '');
+    if (/^\/media\//.test(u)) return u.split('?')[0] + '?download=1';
+    return u;
+  }
+  function downloadName(a) {
+    if (a.name) return a.name;
+    const mime = String(a.mime || '').split(';')[0];
+    const ext = ({ 'image/jpeg': 'jpg', 'image/png': 'png', 'image/gif': 'gif', 'image/webp': 'webp', 'video/mp4': 'mp4', 'video/webm': 'webm', 'video/quicktime': 'mov', 'audio/webm': 'webm', 'audio/mp4': 'm4a', 'audio/mpeg': 'mp3', 'audio/ogg': 'ogg', 'audio/wav': 'wav' })[mime] || '';
+    const base = ({ image: 'photo', video: 'video', voice: 'vocal', audio: 'audio', doc: 'document' })[a.kind] || 'fichier';
+    return base + (ext ? '.' + ext : '');
+  }
+  function downloadBtn(a, cls) {
+    const d = el('a', 'media-dl ' + (cls || '')); d.href = dlHref(a.url); d.setAttribute('download', downloadName(a));
+    d.title = P('download'); d.setAttribute('aria-label', P('download')); d.appendChild(svgIcon('download'));
+    d.addEventListener('click', (e) => e.stopPropagation());
+    return d;
+  }
+
   // ---------- rendu dans les bulles ----------
   function renderAttachment(a, mine) {
     const k = a.kind;
-    if (k === 'voice') { const w = el('div', 'att att-voice'); w.append(el('span', 'att-ico', '🎤'), player(a.url, a.duration, 'vp-voice')); return w; }
+    if (k === 'voice') { const w = el('div', 'att att-voice'); w.append(icoSpan('att-ico', 'mic'), player(a.url, a.duration, 'vp-voice'), downloadBtn(a, 'dl-voice')); return w; }
     if (k === 'audio') {
       const w = el('div', 'att att-music');
-      const head = el('div', 'att-music-head'); head.append(el('span', 'att-ico music', '🎵'));
+      const head = el('div', 'att-music-head'); head.append(icoSpan('att-ico music', 'music'));
       const t = el('div', 'att-music-meta'); t.append(el('strong', 'att-name', a.name || 'Audio'), el('span', 'att-size', a.size ? fmtSize(a.size) : ''));
-      const dl = el('a', 'att-dl', '⬇'); dl.href = a.url; dl.setAttribute('download', a.name || ''); dl.title = P('download'); dl.addEventListener('click', (e) => e.stopPropagation());
+      const dl = el('a', 'att-dl'); dl.appendChild(svgIcon('download')); dl.href = dlHref(a.url); dl.setAttribute('download', downloadName(a)); dl.setAttribute('aria-label', P('download')); dl.title = P('download'); dl.addEventListener('click', (e) => e.stopPropagation());
       head.append(t, dl); w.append(head, player(a.url, a.duration, 'vp-music')); return w;
     }
-    if (k === 'video') { const v = el('video', 'att att-video'); v.controls = true; v.playsInline = true; v.setAttribute('playsinline', ''); v.preload = 'metadata'; v.src = a.url; return v; }
-    if (k === 'image') { const img = el('img', 'photo'); img.src = a.url; img.loading = 'lazy'; return img; }
-    const d = el('a', 'att att-doc'); d.href = a.url; d.target = '_blank'; d.rel = 'noopener'; d.setAttribute('download', a.name || '');
+    if (k === 'video') { const w = el('div', 'att att-video-wrap'); const v = el('video', 'att-video'); v.controls = true; v.playsInline = true; v.setAttribute('playsinline', ''); v.preload = 'metadata'; v.src = a.url; w.append(v, downloadBtn(a, 'dl-video')); return w; }
+    if (k === 'image') { const w = el('div', 'photo-wrap'); const img = el('img', 'photo'); img.src = a.url; img.loading = 'lazy'; w.append(img, downloadBtn(a, 'dl-photo')); return w; }
+    const d = el('a', 'att att-doc'); d.href = dlHref(a.url); d.target = '_blank'; d.rel = 'noopener'; d.setAttribute('download', a.name || '');
     d.addEventListener('click', (e) => e.stopPropagation());
     const meta = el('div', 'att-doc-meta'); meta.append(el('strong', 'att-name', a.name || 'Document'), el('span', 'att-size', (a.size ? fmtSize(a.size) : '') + ' · ' + P('download')));
-    d.append(el('span', 'att-badge b-' + badgeFor(a.name).toLowerCase(), badgeFor(a.name)), meta, el('span', 'att-dl', '⬇'));
+    d.append(el('span', 'att-badge b-' + badgeFor(a.name).toLowerCase(), badgeFor(a.name)), meta, icoSpan('att-dl', 'download'));
     return d;
   }
 
@@ -143,6 +187,7 @@
   }
 
   // ---------- aperçu avant envoi (obligatoire) ----------
+  const setSendLabel = (b, t) => { b.textContent = ''; b.append(el('span', 'pv-lbl', t), svgIcon('send')); };
   let cur = null;
   function closePreview(keepUrl) {
     const box = $('#sendPreview'); if (box) { box.querySelectorAll('video,audio').forEach((m) => { try { m.pause(); } catch { /* */ } }); box.hidden = true; box.textContent = ''; }
@@ -157,18 +202,18 @@
     if (item.kind === 'image') { const i = el('img', 'pv-img'); i.src = item.url; i.alt = item.name; card.appendChild(i); }
     else if (item.kind === 'video') { const v = el('video', 'pv-video'); v.controls = true; v.playsInline = true; v.setAttribute('playsinline', ''); v.preload = 'metadata'; v.src = item.url; v.addEventListener('loadedmetadata', () => { if (isFinite(v.duration)) item.dur = v.duration * 1000; }); card.appendChild(v); }
     else if (item.kind === 'audio') {
-      const m = el('div', 'pv-music'); m.append(el('span', 'att-ico music', '🎵'));
+      const m = el('div', 'pv-music'); m.append(icoSpan('att-ico music', 'music'));
       const au = el('audio', 'pv-audio'); au.controls = true; au.preload = 'metadata'; au.src = item.url; au.addEventListener('loadedmetadata', () => { if (isFinite(au.duration)) item.dur = au.duration * 1000; });
       const meta = el('div', 'pv-music-meta'); meta.append(el('strong', 'att-name', item.name), au); m.appendChild(meta); card.appendChild(m);
-    } else if (item.kind === 'voice') { const v = el('div', 'pv-voice'); v.append(el('span', 'att-ico', '🎤'), el('strong', '', P('voice')), player(item.url, item.dur, 'vp-voice')); card.appendChild(v); }
+    } else if (item.kind === 'voice') { const v = el('div', 'pv-voice'); v.append(icoSpan('att-ico', 'mic'), el('strong', '', P('voice')), player(item.url, item.dur, 'vp-voice')); card.appendChild(v); }
     else { const d = el('div', 'pv-doc'); d.append(el('span', 'att-badge b-' + badgeFor(item.name).toLowerCase(), badgeFor(item.name))); card.appendChild(d); }
     const info = el('div', 'pv-info'); info.append(el('span', 'pv-name', item.kind === 'voice' ? P('voice') + ' · ' + fmtDur(item.dur) : item.name), el('span', 'pv-size', fmtSize(item.size)));
     const cap = el('input', 'pv-caption'); cap.id = 'pvCaption'; cap.maxLength = 2000; cap.placeholder = P('caption'); cap.value = ($('#msgInput') && $('#msgInput').value.trim()) || '';
     if (item.kind === 'voice') cap.hidden = true;
     const prog = el('div', 'pv-progress'); prog.hidden = true; const bar = el('i'); prog.appendChild(bar);
     const actions = el('div', 'pv-actions');
-    const cancel = el('button', 'btn ghost pv-cancel', '✕ ' + (item.kind === 'voice' ? P('del') : P('cancel'))); cancel.type = 'button'; cancel.id = 'pvCancel';
-    const send = el('button', 'btn primary pv-send', P('send') + ' ➤'); send.type = 'button'; send.id = 'pvSend';
+    const cancel = el('button', 'btn ghost pv-cancel' + (item.kind === 'voice' ? ' pv-del' : '')); cancel.append(svgIcon(item.kind === 'voice' ? 'trash' : 'x'), el('span', 'pv-lbl', item.kind === 'voice' ? P('del') : P('cancel'))); cancel.type = 'button'; cancel.id = 'pvCancel';
+    const send = el('button', 'btn primary pv-send'); setSendLabel(send, P('send')); send.type = 'button'; send.id = 'pvSend';
     cancel.addEventListener('click', () => closePreview());
     send.addEventListener('click', () => sendCurrent(cap.value.trim(), send, cancel, prog, bar));
     cap.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); send.click(); } });
@@ -189,7 +234,7 @@
       if ($('#msgInput') && caption && $('#msgInput').value.trim() === caption) { $('#msgInput').value = ''; $('#msgInput').dispatchEvent(new Event('input')); }
       const u = item.url; closePreview(true); setTimeout(() => URL.revokeObjectURL(u), 120000);
     } catch (e) {
-      toast(errMsg(e.code)); send.disabled = false; cancel.disabled = false; prog.hidden = true; send.textContent = P('send') + ' ➤';
+      toast(errMsg(e.code)); send.disabled = false; cancel.disabled = false; prog.hidden = true; setSendLabel(send, P('send'));
     }
   }
 
@@ -216,11 +261,11 @@
   }
   function showRecBar() {
     const bar = $('#recBar'); bar.textContent = ''; bar.hidden = false; document.body.classList.add('recording');
-    const cancel = el('button', 'rec-btn rec-cancel', '🗑️'); cancel.type = 'button'; cancel.title = P('cancel'); cancel.id = 'recCancel';
+    const cancel = el('button', 'rec-btn rec-cancel'); putIcon(cancel, 'trash'); cancel.type = 'button'; cancel.title = P('cancel'); cancel.setAttribute('aria-label', P('cancel')); cancel.id = 'recCancel';
     const dot = el('span', 'rec-dot'); const time = el('span', 'rec-time', '0:00'); time.id = 'recTime';
     const wave = el('div', 'rec-wave'); for (let i = 0; i < 28; i++) wave.appendChild(el('i'));
-    const stop = el('button', 'rec-btn rec-stop', '⏹️'); stop.type = 'button'; stop.title = P('preview'); stop.id = 'recStop';
-    const send = el('button', 'rec-btn rec-send', '➤'); send.type = 'button'; send.title = P('send'); send.id = 'recSend';
+    const stop = el('button', 'rec-btn rec-stop'); putIcon(stop, 'stop'); stop.type = 'button'; stop.title = P('preview'); stop.setAttribute('aria-label', P('preview')); stop.id = 'recStop';
+    const send = el('button', 'rec-btn rec-send'); putIcon(send, 'send'); send.type = 'button'; send.title = P('send'); send.setAttribute('aria-label', P('send')); send.id = 'recSend';
     cancel.addEventListener('click', () => stopRec('cancel')); stop.addEventListener('click', () => stopRec('preview')); send.addEventListener('click', () => stopRec('send'));
     bar.append(cancel, dot, time, wave, stop, send);
     const data = R.an ? new Uint8Array(R.an.frequencyBinCount) : null; const bs = [...wave.children];
@@ -264,9 +309,14 @@
     // quitter la conversation : on arrête l'enregistrement et on ferme l'aperçu
     const main = $('#main');
     if (main && window.MutationObserver) new MutationObserver(() => { if (!main.classList.contains('in-chat')) { if (R) stopRec('cancel'); if (cur) closePreview(); } }).observe(main, { attributes: true, attributeFilter: ['class'] });
-    const relabel = () => { const map = { media: '📷 ' + P('media'), audio: '🎵 ' + P('music'), doc: '📄 ' + P('doc') }; document.querySelectorAll('#attachSheet [data-pick]').forEach((b) => { b.textContent = map[b.dataset.pick]; }); ab.title = P('attach'); };
+    const relabel = () => {
+      const map = { media: ['image', P('media')], audio: ['music', P('music')], doc: ['doc', P('doc')] };
+      document.querySelectorAll('#attachSheet [data-pick]').forEach((b) => { const [ic, t] = map[b.dataset.pick] || ['doc', b.dataset.pick]; const tile = icoSpan('as-ico', ic); b.textContent = ''; b.append(tile, el('span', 'as-lbl', t)); });
+      ab.title = P('attach');
+    };
+    for (const [id, ic] of [['#attachBtn', 'clip'], ['#micBtn', 'mic'], ['#sendBtn', 'send']]) { const b = $(id); if (b) putIcon(b, ic); }
     relabel(); document.addEventListener('wa:lang', relabel);
   }
   init();
-  window.ChatMedia = { renderAttachment, player, fmtSize, fmtDur, pickRecorderMime, kindOfFile, badgeFor, startRec, stopRec, showPreview, closePreview, upload, ACCEPT, MAX };
+  window.ChatMedia = { svgIcon, downloadBtn, dlHref, renderAttachment, player, fmtSize, fmtDur, pickRecorderMime, kindOfFile, badgeFor, startRec, stopRec, showPreview, closePreview, upload, ACCEPT, MAX };
 })();

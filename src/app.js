@@ -295,7 +295,9 @@ function createApp({ pool, jwtSecret, log = console, publicDir = path.join(__dir
     const m = meta.rows[0]; const size = Number(m.size);
     res.setHeader('Content-Type', m.mime);
     res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
-    res.setHeader('Content-Disposition', m.kind ? ATT.disposition(m.kind, m.name || 'fichier') : 'inline');
+    const forceDl = req.query.download === '1' || req.query.download === 'true';
+    if (forceDl) res.setHeader('Content-Disposition', ATT.attachmentDisposition(ATT.downloadName(mediaKind(m), m.name, m.mime)));
+    else res.setHeader('Content-Disposition', m.kind ? ATT.disposition(m.kind, m.name || 'fichier') : 'inline');
     res.setHeader('Accept-Ranges', 'bytes');
     if (m.kind === 'doc') res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
     const range = req.headers.range ? ATT.parseRange(req.headers.range, size) : null;

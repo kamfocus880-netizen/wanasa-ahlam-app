@@ -138,7 +138,7 @@ describe('Client — vocaux, aperçu avant envoi, lecteurs', () => {
     expect(cm).toMatch(/v\.playsInline = true/);
   });
   it('bulles : lecteur vocal (play/pause, barres, durée), carte musique, vidéo inline, carte document', () => {
-    for (const s of ["'att att-voice'", "'att att-music'", "'att att-video'", "'att att-doc'", "'vp-btn'", "'vp-wave'", "'vp-time'", "v.preload = 'metadata'", 'att-badge', "'att-dl'"]) expect(cm).toContain(s);
+    for (const s of ["'att att-voice'", "'att att-music'", "'att att-video-wrap'", "'att att-doc'", "'vp-btn'", "'vp-wave'", "'vp-time'", "v.preload = 'metadata'", 'att-badge', "'att-dl'"]) expect(cm).toContain(s);
     const app = read('public/app.js');
     expect(app).toContain('window.ChatMedia.renderAttachment(m.attachment, mine)');
     expect(app).toMatch(/function sendMessage\(body, mediaId, localPreview, attachment\)/); expect(app).toMatch(/window\.WA = \{ sendMessage,/);
@@ -148,9 +148,9 @@ describe('Client — vocaux, aperçu avant envoi, lecteurs', () => {
     const html = read('public/index.html');
     for (const id of ['attachBtn', 'micBtn', 'attachSheet', 'sendPreview', 'recBar', 'fileInput', 'msgInput', 'sendBtn', 'composer']) expect(html).toContain('id="' + id + '"');
     for (const k of ['media', 'audio', 'doc']) expect(html).toContain('data-pick="' + k + '"');
-    expect(html).toContain('📎'); expect(html).toContain('🎤');
+    const compHtml = html.slice(html.indexOf('id="composer"'), html.indexOf('id="cannotPost"')); expect(compHtml).not.toMatch(/[📎🎤➤]/); expect(cm).toContain("['#attachBtn', 'clip'], ['#micBtn', 'mic'], ['#sendBtn', 'send']");
     expect(html.indexOf('/app.js')).toBeLessThan(html.indexOf('/chat-media.js'));
-    const sw = read('public/sw.js'); expect(sw).toContain('watine-v13'); expect(sw).toContain('/chat-media.js');
+    const sw = read('public/sw.js'); expect(sw).toContain('watine-v14'); expect(sw).toContain('/chat-media.js');
   });
   it('CSP : blob: autorisé pour img-src et media-src (aperçus locaux), connexion du micro', () => {
     const src = read('src/app.js'); const csp = src.slice(src.indexOf('const CSP = ['), src.indexOf("].join('; ')"));
@@ -170,5 +170,31 @@ describe('Interface élégante : navigation en verre dépoli, règle de masquage
   it('les boutons du Live et les 3 comptes restent intacts', () => {
     const html = read('public/index.html'); for (const id of ['lrGames', 'lrDet', 'lrGift', 'lrHeartAR', 'usersStrip']) expect(html).toContain('id="' + id + '"');
     expect(read('src/app.js')).toContain('signup_disabled');
+  });
+});
+
+describe('Icônes SVG modernes (supprimer, stop, micro, trombone, lecture, téléchargement)', () => {
+  const html = read('public/index.html'); const css = read('public/style.css');
+  it('plus d’emojis datés dans la barre d’enregistrement, l’aperçu et les lecteurs', () => {
+    for (const e of ['🗑️', '🗑', '⏹️', '⏹', '🎤', '📎', '⬇', "'▶'", '❚❚', '✕ ']) expect(cm, e).not.toContain(e);
+    const comp = html.slice(html.indexOf('id="attachSheet"'), html.indexOf('id="cannotPost"'));
+    expect(comp).not.toMatch(/[📷🎵📄➤]/);
+  });
+  it('icônes SVG au trait fin (viewBox 0 0 24 24, currentColor) : poubelle, carré stop arrondi, micro, trombone, play/pause, envoi, téléchargement', () => {
+    expect(cm).toContain("viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round'");
+    expect(cm).toMatch(/trash: '<path d="M3 6h18"\/>/); expect(cm).toContain('<line x1="10" x2="10" y1="11" y2="17"/>');
+    expect(cm).toContain("stop: '<rect x=\"6\" y=\"6\" width=\"12\" height=\"12\" rx=\"3\" fill=\"currentColor\" stroke=\"none\"/>'");
+    expect(cm).toMatch(/mic: '<rect x="9" y="2" width="6" height="13" rx="3"\/>/);
+    for (const k of ['clip:', 'play:', 'pause:', 'send:', 'image:', 'music:', 'doc:', 'download:']) expect(cm).toContain(k);
+    expect(cm).toContain("putIcon(cancel, 'trash')"); expect(cm).toContain("putIcon(stop, 'stop')"); expect(cm).toContain("putIcon(send, 'send')");
+    expect(cm).toContain("svgIcon(item.kind === 'voice' ? 'trash' : 'x')");
+    expect(cm).toContain("putIcon(btn, 'play')"); expect(cm).toContain("putIcon(btn, 'pause')");
+    expect(cm).toContain("svgIcon('download')");
+  });
+  it('style : poubelle rouge douce en verre, stop givré blanc, boutons du composer alignés', () => {
+    expect(css).toMatch(/\.rec-cancel \{[^}]*color: #ff6b81/);
+    expect(css).toMatch(/\.rec-stop \{[^}]*backdrop-filter: blur\(10px\)/);
+    expect(css).toMatch(/\.pv-cancel\.pv-del \{[^}]*color: #ff6b81/);
+    expect(css).toContain('.composer .send .wi');
   });
 });

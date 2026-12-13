@@ -55,7 +55,7 @@ describe('« صالون جديد » → « La famille »', () => {
   it('libellé remplacé en arabe et en français, rien d’autre touché', () => {
     const i = read('public/i18n.js'); expect(i).not.toContain('صالون جديد'); expect(i).not.toContain('Nouveau salon');
     expect((i.match(/newRoom: 'La famille',/g) || []).length).toBe(2);
-    expect(html).toContain('data-i18n="newRoom"'); expect(read('public/sw.js')).toMatch(/watine-v1[1-3]/);
+    expect(html).toContain('data-i18n="newRoom"'); expect(read('public/sw.js')).toMatch(/watine-v1[1-4]/);
   });
 });
 describe('Messagerie mobile : barre de navigation masquée quand une conversation est ouverte', () => {
@@ -77,7 +77,7 @@ describe('Messagerie mobile : barre de navigation masquée quand une conversatio
   });
   it('aucune conversation ouverte d’office en entrant dans la messagerie ; cache SW v12', () => {
     expect(app).not.toContain("openRoom(gen)");
-    expect(read('public/sw.js')).toMatch(/watine-v1[2-3]/);
+    expect(read('public/sw.js')).toMatch(/watine-v1[2-4]/);
   });
 });
 

@@ -151,6 +151,7 @@
       <button type="button" class="lr-btn" id="lrGames" title="Jeux / ألعاب" aria-label="Jeux">🎮</button>
       <button type="button" class="lr-btn" id="lrDet" title="Détecteur / كاشف الكذب" aria-label="Détecteur">🔍</button>
       <button type="button" class="lr-btn" id="lrGift" title="Cadeaux">🎁</button>
+      <button type="button" class="lr-btn lr-rec" id="lrRec" title="Enregistrer le Live / تسجيل البث" aria-label="Enregistrer le Live / تسجيل البث" aria-pressed="false"></button>
       <button type="button" class="lr-btn lr-heart-ar" id="lrHeartAR" title="💖 Cœur à la main / قلب باليد" aria-label="Cœur à la main / قلب باليد" aria-pressed="false">💖</button>
     </div>
     <!-- Jeux en direct : sélecteur compact + mini-interface synchronisée -->
@@ -234,18 +235,18 @@
       </header>
       <div class="messages" id="messages" aria-live="polite"></div>
       <div class="attach-sheet" id="attachSheet" hidden role="menu">
-        <button type="button" class="as-item as-media" data-pick="media">📷 Photo / Vidéo</button>
-        <button type="button" class="as-item as-audio" data-pick="audio">🎵 Musique / Audio</button>
-        <button type="button" class="as-item as-doc" data-pick="doc">📄 Document</button>
+        <button type="button" class="as-item as-media" data-pick="media"><span class="as-ico"></span><span class="as-lbl">Photo / Vidéo</span></button>
+        <button type="button" class="as-item as-audio" data-pick="audio"><span class="as-ico"></span><span class="as-lbl">Musique / Audio</span></button>
+        <button type="button" class="as-item as-doc" data-pick="doc"><span class="as-ico"></span><span class="as-lbl">Document</span></button>
       </div>
       <div class="send-preview" id="sendPreview" hidden aria-live="polite"></div>
       <div class="rec-bar" id="recBar" hidden aria-live="polite"></div>
       <form class="composer" id="composer" hidden>
         <input type="file" id="fileInput" hidden />
-        <button class="icon-btn attach" id="attachBtn" type="button" aria-label="Joindre / إرفاق">📎</button>
+        <button class="icon-btn attach" id="attachBtn" type="button" aria-label="Joindre / إرفاق"></button>
         <textarea id="msgInput" rows="1" maxlength="2000"></textarea>
-        <button class="icon-btn mic" id="micBtn" type="button" aria-label="Vocal / رسالة صوتية">🎤</button>
-        <button class="send" id="sendBtn" type="submit" aria-label="send">➤</button>
+        <button class="icon-btn mic" id="micBtn" type="button" aria-label="Vocal / رسالة صوتية"></button>
+        <button class="send" id="sendBtn" type="submit" aria-label="send"></button>
       </form>
       <p class="cannot muted small" id="cannotPost" hidden data-i18n="cannotPost"></p>
     </section>
@@ -295,7 +296,7 @@
     <div class="row end"><button class="btn ghost" type="button" data-close data-i18n="close"></button></div>
   </dialog>
 
-  <dialog id="dlgImage" class="viewer"><img id="viewerImg" alt="" /></dialog>
+  <dialog id="dlgImage" class="viewer"><img id="viewerImg" alt="" /><a id="viewerDl" class="viewer-dl" href="#" download><span class="viewer-dl-ico" aria-hidden="true">⬇</span><span>Télécharger / تنزيل</span></a></dialog>
 
   <div id="toast" class="toast" role="status" hidden></div>
   <div id="banner" class="banner" hidden></div>
@@ -312,5 +313,6 @@
   <script src="/heart-gesture.js"></script>
   <script src="/heart-vision.js"></script>
   <script src="/live-heart-ar.js"></script>
+  <script src="/live-record.js"></script>
 </body>
 </html>

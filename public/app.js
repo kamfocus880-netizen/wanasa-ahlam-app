@@ -322,9 +322,11 @@
     else {
       if (m.image) {
         const img = el('img', 'photo'); img.src = m.image; img.alt = t('photo'); img.loading = 'lazy';
-        img.addEventListener('click', () => { $('#viewerImg').src = m.image; $('#dlgImage').showModal(); });
+        img.addEventListener('click', () => { $('#viewerImg').src = m.image; const vd = $('#viewerDl'); if (vd && window.ChatMedia) { vd.href = window.ChatMedia.dlHref(m.image); vd.setAttribute('download', (m.attachment && m.attachment.name) || 'photo.jpg'); } $('#dlgImage').showModal(); });
         img.addEventListener('load', () => { const box = $('#messages'); if (box.scrollHeight - box.scrollTop - box.clientHeight < 400) box.scrollTop = box.scrollHeight; });
-        b.appendChild(img);
+        const pw = el('div', 'photo-wrap'); pw.appendChild(img);
+        if (!m.pending && /^\/media\//.test(m.image) && window.ChatMedia) pw.appendChild(window.ChatMedia.downloadBtn({ url: m.image, kind: 'image', name: m.attachment && m.attachment.name, mime: m.attachment && m.attachment.mime }, 'dl-photo'));
+        b.appendChild(pw);
       }
       if (m.attachment && m.attachment.kind !== 'image' && window.ChatMedia) { b.appendChild(window.ChatMedia.renderAttachment(m.attachment, mine)); row.classList.add('has-att', 'att-' + m.attachment.kind); }
       if (m.body) b.appendChild(el('div', 'text', m.body));

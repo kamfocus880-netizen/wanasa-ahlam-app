@@ -102,4 +102,20 @@ function disposition(kind, name) {
   return (kind === 'doc' ? 'attachment' : 'inline') + '; filename="' + ascii + '"; filename*=UTF-8\'\'' + encodeURIComponent(n);
 }
 
-module.exports = { MAX_BYTES, KINDS, DOC_EXT, sniff, classify, parseRange, disposition, cleanName, extOf };
+const MIME_EXT = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/gif': 'gif', 'image/webp': 'webp', 'image/heic': 'heic', 'video/mp4': 'mp4', 'video/webm': 'webm', 'video/quicktime': 'mov', 'audio/webm': 'webm', 'audio/mp4': 'm4a', 'audio/mpeg': 'mp3', 'audio/ogg': 'ogg', 'audio/wav': 'wav', 'audio/flac': 'flac', 'audio/aac': 'aac', 'application/pdf': 'pdf', 'application/zip': 'zip' };
+// Nom de fichier propre pour un téléchargement forcé (?download=1) : nom stocké, sinon photo.jpg / video.mp4 / vocal.webm…
+function downloadName(kind, name, mime) {
+  const base = { image: 'photo', video: 'video', voice: 'vocal', audio: 'audio', doc: 'document' }[kind] || 'fichier';
+  const ext = MIME_EXT[String(mime || '').split(';')[0].trim().toLowerCase()] || '';
+  let n = name ? cleanName(name, '') : '';
+  if (!n) n = base;
+  if (!extOf(n) && ext) n += '.' + ext;
+  return n;
+}
+function attachmentDisposition(name) {
+  const n = cleanName(name);
+  const ascii = n.replace(/[^\x20-\x7e]/g, '_').replace(/["\\]/g, '_');
+  return 'attachment; filename="' + ascii + '"; filename*=UTF-8\'\'' + encodeURIComponent(n);
+}
+
+module.exports = { downloadName, attachmentDisposition, MAX_BYTES, KINDS, DOC_EXT, sniff, classify, parseRange, disposition, cleanName, extOf };
