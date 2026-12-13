@@ -175,7 +175,6 @@
     connectSocket();
     await Promise.all([loadRooms(), loadBlocks()]);
     const gen = S.rooms.find((r) => !r.isDm);
-    if (gen && matchMedia('(min-width: 860px)').matches) openRoom(gen);
   }
   function renderMe() {
     const b = $('#meBtn');
@@ -246,9 +245,12 @@
   }
 
   async function openRoom(r) {
+    if (!r) return;
     S.current = r;
     S.messages = [];
     $('#main').classList.add('in-chat');
+    if (!(history.state && history.state.waChat)) try { history.pushState({ waChat: true }, ''); } catch {}
+    document.body.classList.add('in-chat-open'); // la barre de navigation du bas se masque sur mobile pour laisser voir le champ de saisie
     renderHeader();
     renderList();
     $('#messages').textContent = '';
@@ -263,7 +265,8 @@
       markRead();
     } catch (err) { toast(errText(err.code)); }
   }
-  function closeRoom() { $('#main').classList.remove('in-chat'); S.current = null; renderHeader(); renderList(); }
+  window.addEventListener('popstate', () => { if ($('#main').classList.contains('in-chat')) closeRoom(); });
+  function closeRoom() { if (history.state && history.state.waChat) { history.replaceState(null, ''); } $('#main').classList.remove('in-chat'); document.body.classList.remove('in-chat-open'); S.current = null; renderHeader(); renderList(); }
 
   function markRead() {
     const r = S.current;
@@ -604,7 +607,7 @@
     $('#userSearch').addEventListener('input', (e) => { clearTimeout(searchTimer); searchTimer = setTimeout(() => searchUsers(e.target.value), 250); });
     $$('[data-close]').forEach((b) => b.addEventListener('click', () => b.closest('dialog').close()));
     $$('dialog').forEach((d) => d.addEventListener('click', (e) => { if (e.target === d) d.close(); }));
-    $('#backBtn').addEventListener('click', closeRoom);
+    $('#backBtn').addEventListener('click', () => { if (history.state && history.state.waChat) history.back(); else closeRoom(); });
     $('#composer').addEventListener('submit', onComposerSubmit);
     $('#msgInput').addEventListener('input', () => { autoGrow(); sendTyping(true); });
     $('#msgInput').addEventListener('keydown', (e) => {
