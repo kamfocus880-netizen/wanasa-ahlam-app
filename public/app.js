@@ -36,7 +36,7 @@
     $('#authLang').textContent = t('lang');
     $('#msgInput').placeholder = t('typeMessage');
     $('#userSearch').placeholder = t('searchUsers');
-    $('#authSubmit').textContent = S.authMode === 'login' ? t('go_login') : t('go_signup');
+    $('#authSubmit').textContent = SETUP ? t('go_signup') : t('go_login');
     if (S.me) { renderList(); renderHeader(); renderMessages(false); }
     document.dispatchEvent(new CustomEvent('watine:lang'));
   }
@@ -124,12 +124,13 @@
   }
 
   // ---------- auth ----------
-  function setAuthMode(m) {
-    S.authMode = m;
-    $$('#auth .tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === m));
-    $$('.signup-only').forEach((n) => (n.hidden = m !== 'signup'));
-    $('#authForm').password.autocomplete = m === 'signup' ? 'new-password' : 'current-password';
-    $('#authSubmit').textContent = m === 'login' ? t('go_login') : t('go_signup');
+  // Connexion par mot de passe seul. L'inscription (pseudo + e-mail + mot de passe) n'apparaît que sur /?setup=1.
+  const SETUP = new URLSearchParams(location.search).get('setup') === '1';
+  function setAuthMode() {
+    S.authMode = SETUP ? 'signup' : 'login';
+    $$('.setup-only').forEach((n) => (n.hidden = !SETUP));
+    $('#authForm').password.autocomplete = SETUP ? 'new-password' : 'current-password';
+    $('#authSubmit').textContent = SETUP ? t('go_signup') : t('go_login');
     $('#authError').textContent = '';
   }
   async function submitAuth(e) {
@@ -139,9 +140,9 @@
     btn.disabled = true;
     $('#authError').textContent = '';
     try {
-      const body = { email: f.email.value, password: f.password.value, lang: S.lang };
-      if (S.authMode === 'signup') body.pseudo = f.pseudo.value;
-      const r = await api('POST', S.authMode === 'login' ? '/api/login' : '/api/signup', body);
+      const body = { password: f.password.value, lang: S.lang };
+      if (SETUP) { body.email = f.email.value; body.pseudo = f.pseudo.value; }
+      const r = await api('POST', SETUP ? '/api/signup' : '/api/login', body);
       S.token = r.token;
       localStorage.setItem('wa_token', r.token);
       f.reset();
@@ -568,7 +569,6 @@
 
   // ---------- wire up ----------
   function bind() {
-    $$('#auth .tab').forEach((b) => b.addEventListener('click', () => setAuthMode(b.dataset.tab)));
     $('#authForm').addEventListener('submit', submitAuth);
     $('#authLang').addEventListener('click', () => setLang(S.lang === 'ar' ? 'fr' : 'ar'));
     $('#langBtn').addEventListener('click', () => setLang(S.lang === 'ar' ? 'fr' : 'ar'));

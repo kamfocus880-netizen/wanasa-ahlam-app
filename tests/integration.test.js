@@ -32,7 +32,7 @@ d('server (integration)', () => {
     await db.migrate(pool);
     await pool.query('truncate wanasa.gifts, wanasa.moment_comments, wanasa.moment_likes, wanasa.moments, wanasa.reports, wanasa.blocks, wanasa.messages, wanasa.room_members, wanasa.rooms, wanasa.users, wanasa.media restart identity cascade');
     await db.migrate(pool); // re-creates the default « Général » room
-    const a = appMod.createApp({ pool, jwtSecret: 'x'.repeat(40), rate: { msg: { max: 6, windowMs: 1500 } }, log: { info() {}, warn() {}, error() {} } });
+    const a = appMod.createApp({ pool, jwtSecret: 'x'.repeat(40), maxUsers: 100, rate: { msg: { max: 6, windowMs: 1500 }, auth: { max: 1000, windowMs: 60000 } }, log: { info() {}, warn() {}, error() {} } });
     server = a.server;
     await new Promise((r) => server.listen(0, r));
     base = `http://127.0.0.1:${server.address().port}`;
@@ -48,24 +48,32 @@ d('server (integration)', () => {
   });
 
   it('signup: first user is admin, then users; duplicates refused', async () => {
-    let r = await call('POST', '/api/signup', { email: 'first@test.dev', password: 'password1', pseudo: 'Premier' });
+    let r = await call('POST', '/api/signup', { email: 'first@test.dev', password: 'password-a', pseudo: 'Premier' });
     expect(r.body.user.role).toBe('admin');
     tok.a = r.body.token;
-    r = await call('POST', '/api/signup', { email: 'b@test.dev', password: 'password1', pseudo: 'Bachir' });
+    r = await call('POST', '/api/signup', { email: 'b@test.dev', password: 'password-b', pseudo: 'Bachir' });
     expect(r.body.user.role).toBe('user');
     tok.b = r.body.token;
-    r = await call('POST', '/api/signup', { email: 'B@test.dev', password: 'password1', pseudo: 'Autre' });
+    r = await call('POST', '/api/signup', { email: 'B@test.dev', password: 'password-x', pseudo: 'Autre' });
     expect(r.status).toBe(409);
-    r = await call('POST', '/api/signup', { email: 'c@test.dev', password: 'password1', pseudo: 'bachir' });
+    r = await call('POST', '/api/signup', { email: 'dup@test.dev', password: 'password-b', pseudo: 'Doublon' });
+    expect(r.status).toBe(409);
+    expect(r.body.error).toBe('password_taken');
+    r = await call('POST', '/api/signup', { email: 'c@test.dev', password: 'password-y', pseudo: 'bachir' });
     expect(r.body.error).toBe('pseudo_taken');
-    r = await call('POST', '/api/signup', { email: 'kamfocus880@gmail.com', password: 'password1', pseudo: 'Abdoulaye' });
+    r = await call('POST', '/api/signup', { email: 'kamfocus880@gmail.com', password: 'k', pseudo: 'Abdoulaye' });
     expect(r.body.user.role).toBe('admin');
     tok.k = r.body.token;
   });
 
-  it('login', async () => {
-    expect((await call('POST', '/api/login', { email: 'b@test.dev', password: 'wrongpass' })).status).toBe(401);
-    expect((await call('POST', '/api/login', { email: 'B@TEST.dev', password: 'password1' })).status).toBe(200);
+  it('login (mot de passe seul)', async () => {
+    expect((await call('POST', '/api/login', { password: 'wrongpass' })).status).toBe(401);
+    expect((await call('POST', '/api/login', {})).status).toBe(401);
+    expect((await call('POST', '/api/login', { password: '' })).status).toBe(401);
+    const ok = await call('POST', '/api/login', { password: 'password-b' });
+    expect(ok.status).toBe(200);
+    expect(ok.body.user.pseudo).toBe('Bachir');
+    expect((await call('POST', '/api/login', { password: 'k' })).body.user.pseudo).toBe('Abdoulaye');
     expect((await call('GET', '/api/me')).status).toBe(401);
   });
 
@@ -156,7 +164,7 @@ d('server (integration)', () => {
     expect((await call('POST', `/api/admin/users/${target}/ban`, {}, 'b')).status).toBe(403);
     expect((await call('POST', `/api/admin/users/${target}/ban`, {}, 'k')).status).toBe(200);
     expect((await call('GET', '/api/me', null, 'b')).status).toBe(403);
-    expect((await call('POST', '/api/login', { email: 'b@test.dev', password: 'password1' })).status).toBe(403);
+    expect((await call('POST', '/api/login', { password: 'password-b' })).status).toBe(403);
   });
 
   it('account deletion', async () => {
@@ -168,7 +176,7 @@ d('server (integration)', () => {
 
   it('Watine : humeur, moments, cadeaux, roue, direct', async () => {
     for (const w of ['w1', 'w2']) {
-      const r = await call('POST', '/api/signup', { email: w + '@watine.test', password: 'Secret123!', pseudo: 'Joueur' + w });
+      const r = await call('POST', '/api/signup', { email: w + '@watine.test', password: 'Secret123!' + w, pseudo: 'Joueur' + w });
       expect(r.status).toBe(200);
       tok[w] = r.body.token;
     }
@@ -236,4 +244,23 @@ d('server (integration)', () => {
     const del = await call('DELETE', '/api/moments/' + id, null, 'w1');
     expect(del.status).toBe(200);
   }, 20000);
+
+  it('plafond de 3 comptes : /api/signup fermé, /api/auth/status verrouillé', async () => {
+    const strict = appMod.createApp({ pool, jwtSecret: 'x'.repeat(40), log: { info() {}, warn() {}, error() {} } }); // maxUsers = 3 par défaut
+    const srv = strict.server;
+    await new Promise((r) => srv.listen(0, r));
+    const b = 'http://127.0.0.1:' + srv.address().port;
+    try {
+      const n = (await pool.query('select count(*)::int n from wanasa.users')).rows[0].n;
+      expect(n).toBeGreaterThanOrEqual(3);
+      const post = (path, body) => fetch(b + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      const s = await post('/api/signup', { email: 'late@test.dev', password: 'zzz-late', pseudo: 'Tardif' });
+      expect(s.status).toBe(403);
+      expect((await s.json()).error).toBe('signup_disabled');
+      const st = await (await fetch(b + '/api/auth/status')).json();
+      expect(st).toEqual({ userCount: n, locked: true });
+    } finally {
+      srv.close();
+    }
+  });
 });

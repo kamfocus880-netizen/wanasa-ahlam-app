@@ -8,7 +8,7 @@ const LIMITS = {
   pseudoMax: 24,
   roomNameMin: 2,
   roomNameMax: 40,
-  passwordMin: 8,
+  passwordMin: 1,
   passwordMax: 200,
   reasonMax: 500,
   pageSize: 30,

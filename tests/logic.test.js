@@ -16,7 +16,8 @@ describe('validation', () => {
     expect(L.validatePseudo('<script>').error).toBe('pseudo_chars');
   });
   it('password', () => {
-    expect(L.validatePassword('1234567').error).toBe('password_short');
+    expect(L.validatePassword('').error).toBe('password_short');
+    expect(L.validatePassword('a').ok).toBe(true);
     expect(L.validatePassword('12345678').ok).toBe(true);
   });
   it('room names', () => {

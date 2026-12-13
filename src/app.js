@@ -9,7 +9,7 @@ const L = require('./logic');
 const { attachWatine } = require('./watine');
 const WL = require('./watine-logic');
 
-function createApp({ pool, jwtSecret, log = console, publicDir = path.join(__dirname, '..', 'public'), rate = {} }) {
+function createApp({ pool, jwtSecret, log = console, publicDir = path.join(__dirname, '..', 'public'), rate = {}, maxUsers = 3 }) {
   if (!jwtSecret || jwtSecret.length < 32) throw new Error('JWT_SECRET missing or too short');
   const app = express();
   const server = http.createServer(app);
@@ -17,7 +17,7 @@ function createApp({ pool, jwtSecret, log = console, publicDir = path.join(__dir
   const presence = new L.Presence();
   const msgLimiter = new L.RateLimiter({ max: 6, windowMs: 6000, ...(rate.msg || {}) });
   const msgMinuteLimiter = new L.RateLimiter({ max: 40, windowMs: 60000 });
-  const authLimiter = new L.RateLimiter({ max: 12, windowMs: 60000 });
+  const authLimiter = new L.RateLimiter({ max: 12, windowMs: 60000, ...(rate.auth || {}) });
   const uploadLimiter = new L.RateLimiter({ max: 20, windowMs: 60000 });
   const roomLimiter = new L.RateLimiter({ max: 5, windowMs: 3600000 });
   const reportLimiter = new L.RateLimiter({ max: 20, windowMs: 3600000 });
@@ -132,7 +132,15 @@ function createApp({ pool, jwtSecret, log = console, publicDir = path.join(__dir
   app.use('/api', express.json({ limit: '20kb' }));
   const authRate = (req, res, next) => (authLimiter.hit(req.ip).ok ? next() : fail(res, 429, 'rate_limited'));
 
+  // Au plus 3 comptes, jamais plus : connexion par mot de passe seul (les mots de passe sont donc uniques).
+  app.get('/api/auth/status', wrap(async (req, res) => {
+    const userCount = Number((await q('SELECT count(*)::int AS n FROM wanasa.users')).rows[0].n);
+    res.json({ userCount, locked: userCount >= maxUsers });
+  }));
+
   app.post('/api/signup', authRate, wrap(async (req, res) => {
+    const pre = Number((await q('SELECT count(*)::int AS n FROM wanasa.users')).rows[0].n);
+    if (pre >= maxUsers) return fail(res, 403, 'signup_disabled');
     const { email, password, pseudo } = req.body || {};
     if (!L.validEmail(email)) return fail(res, 400, 'email_invalid');
     const pw = L.validatePassword(password);
@@ -140,34 +148,54 @@ function createApp({ pool, jwtSecret, log = console, publicDir = path.join(__dir
     const ps = L.validatePseudo(pseudo);
     if (!ps.ok) return fail(res, 400, ps.error);
     const e = L.normEmail(email);
-    const count = Number((await q('select count(*)::int n from wanasa.users')).rows[0].n);
     const hash = await bcrypt.hash(pw.value, 10);
+    const client = await pool.connect();
     try {
-      const r = await q(
+      await client.query('BEGIN');
+      await client.query('SELECT pg_advisory_xact_lock(727301)'); // sérialise les inscriptions : plafond strict
+      const existing = (await client.query('SELECT pass_hash FROM wanasa.users')).rows;
+      if (existing.length >= maxUsers) {
+        await client.query('ROLLBACK');
+        return fail(res, 403, 'signup_disabled');
+      }
+      for (const row of existing) {
+        if (await bcrypt.compare(pw.value, row.pass_hash)) {
+          await client.query('ROLLBACK');
+          return fail(res, 409, 'password_taken');
+        }
+      }
+      const r = await client.query(
         'insert into wanasa.users (email, pass_hash, pseudo, role, lang) values ($1,$2,$3,$4,$5) returning *',
-        [e, hash, ps.value, L.roleFor(e, count), req.body.lang === 'fr' ? 'fr' : 'ar']
+        [e, hash, ps.value, L.roleFor(e, existing.length), req.body.lang === 'fr' ? 'fr' : 'ar']
       );
       const u = r.rows[0];
       // Start unread counters at "now" for every existing public room.
-      await q(
+      await client.query(
         `insert into wanasa.room_members (room_id, user_id, last_read_id)
          select r.id, $1, coalesce((select max(id) from wanasa.messages m where m.room_id=r.id),0)
          from wanasa.rooms r where not r.is_dm on conflict do nothing`,
         [u.id]
       );
+      await client.query('COMMIT');
       res.json({ token: sign(u), user: me(u) });
     } catch (err) {
+      await client.query('ROLLBACK').catch(() => {});
       if (err.code === '23505') return fail(res, 409, String(err.constraint || '').includes('pseudo') ? 'pseudo_taken' : 'email_taken');
       throw err;
+    } finally {
+      client.release();
     }
   }));
 
   app.post('/api/login', authRate, wrap(async (req, res) => {
-    const { email, password } = req.body || {};
-    const r = await q('select * from wanasa.users where email=$1', [L.normEmail(email)]);
-    const u = r.rows[0];
-    const ok = u && (await bcrypt.compare(String(password || ''), u.pass_hash));
-    if (!ok) return fail(res, 401, 'bad_credentials');
+    const password = String((req.body || {}).password ?? '');
+    if (!password) return fail(res, 401, 'bad_credentials');
+    const users = (await q('select * from wanasa.users order by id limit $1', [maxUsers])).rows;
+    let u = null;
+    for (const cand of users) {
+      if (await bcrypt.compare(password, cand.pass_hash)) { u = cand; break; }
+    }
+    if (!u) return fail(res, 401, 'bad_credentials');
     if (u.banned) return fail(res, 403, 'banned');
     // Abdoulaye's email is always admin, even if the account predates this rule.
     if (L.roleFor(u.email, 1) === 'admin' && u.role !== 'admin') {

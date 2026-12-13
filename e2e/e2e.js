@@ -35,13 +35,12 @@ const log = (...a) => console.log('[e2e]', ...a);
   try {
     const A = await mk();
     const B = await mk();
-    await A.goto(BASE, { waitUntil: 'networkidle2', timeout: 90000 });
+    await A.goto(BASE + '/?setup=1', { waitUntil: 'networkidle2', timeout: 90000 });
     await A.waitForSelector('#auth:not([hidden])');
     await shot(A, '01-connexion-ar');
 
     // signup A (Arabic UI)
     const signup = async (p, u) => {
-      await p.click('#auth .tab[data-tab="signup"]');
       await p.type('#authForm input[name=email]', u.email);
       await p.type('#authForm input[name=pseudo]', u.pseudo);
       await p.type('#authForm input[name=password]', u.password);
@@ -52,11 +51,9 @@ const log = (...a) => console.log('[e2e]', ...a);
     await signup(A, users.a);
     check('signup A', true);
     // B in French
-    await B.goto(BASE, { waitUntil: 'networkidle2', timeout: 90000 });
+    await B.goto(BASE + '/?setup=1', { waitUntil: 'networkidle2', timeout: 90000 });
     await B.click('#authLang');
-    await B.click('#auth .tab[data-tab="signup"]');
     await shot(B, '02-inscription-fr');
-    await B.click('#auth .tab[data-tab="login"]');
     await signup(B, users.b);
     check('signup B', true);
     tokens.a = await A.evaluate(() => localStorage.getItem('wa_token'));

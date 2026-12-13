@@ -24,20 +24,16 @@
       <img src="/icons/icon.svg" alt="" class="logo" width="88" height="88" />
       <h1 data-i18n="appName"></h1>
       <p class="muted" data-i18n="tagline"></p>
-      <div class="tabs" role="tablist">
-        <button type="button" class="tab active" data-tab="login" data-i18n="login"></button>
-        <button type="button" class="tab" data-tab="signup" data-i18n="signup"></button>
-      </div>
       <form id="authForm" novalidate>
-        <label class="field"><span data-i18n="email"></span>
-          <input name="email" type="email" autocomplete="email" required inputmode="email" dir="ltr" /></label>
-        <label class="field signup-only" hidden><span data-i18n="pseudo"></span>
+        <label class="field setup-only" hidden><span data-i18n="email"></span>
+          <input name="email" type="email" autocomplete="email" inputmode="email" dir="ltr" /></label>
+        <label class="field setup-only" hidden><span data-i18n="pseudo"></span>
           <input name="pseudo" type="text" autocomplete="nickname" maxlength="24" /></label>
         <label class="field"><span data-i18n="password"></span>
-          <input name="password" type="password" autocomplete="current-password" required minlength="8" dir="ltr" /></label>
+          <input name="password" type="password" autocomplete="current-password" required dir="ltr" /></label>
         <p class="error" id="authError" role="alert"></p>
         <button class="btn primary wide" id="authSubmit" type="submit"></button>
-        <p class="small muted signup-only" hidden data-i18n="accept"></p>
+        <p class="small muted setup-only" hidden data-i18n="accept"></p>
       </form>
       <a class="btn detector wide" id="detectorAuthLink" href="/detecteur">🕵️ <span data-i18n="liedetector"></span></a>
       <p class="links"><a href="/privacy" data-i18n="privacy"></a> · <a href="/terms" data-i18n="terms"></a></p>
