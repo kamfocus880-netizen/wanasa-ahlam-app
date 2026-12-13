@@ -2,6 +2,7 @@
 // Watine — API jeux / pièces / humeur / moments / cadeaux + Salon Direct (temps réel, signalisation WebRTC).
 const express = require('express');
 const W = require('./watine-logic');
+const LG = require('./live-games');
 
 function attachWatine(ctx) {
   const { app, io, q, auth, wrap, fail, L, presence, pool } = ctx;
@@ -12,6 +13,7 @@ function attachWatine(ctx) {
   const avLimiter = new L.RateLimiter({ max: 10, windowMs: 600000 });
   const liveChatLimiter = new L.RateLimiter({ max: 8, windowMs: 5000 });
   const reactLimiter = new L.RateLimiter({ max: 25, windowMs: 5000 });
+  const gameLimiter = new L.RateLimiter({ max: 20, windowMs: 5000 });
 
   const pub = (u) => L.publicUser(u, presence);
   const stats = (u) => ({ coins: Number(u.coins || 0), ...W.levelFor(u.xp), mood: u.mood || null, dailyAvailable: W.dailyAvailable(u.mood_day), wheelCost: W.wheelCost(u.wheel_at) });
@@ -199,12 +201,29 @@ function attachWatine(ctx) {
   function endLive(l, reason) {
     if (!lives.has(l.id)) return;
     lives.delete(l.id);
+    clearTimeout(l.gameTimer); l.game = null;
     io.to('live:' + l.id).emit('live:ended', { id: l.id, reason });
     io.in('live:' + l.id).socketsLeave('live:' + l.id);
     broadcastList();
   }
   const liveOf = (id) => lives.get(String(id || ''));
   const sameLive = (a, b) => { for (const l of lives.values()) if (l.members.has(a) && l.members.has(b)) return l; return null; };
+
+  // ---------- Jeux en direct : un jeu partagé par salon, état arbitré ici et diffusé à tous ----------
+  const players = (l) => { const seen = new Map(); for (const m of l.members.values()) if (!seen.has(m.uid)) seen.set(m.uid, { uid: m.uid, user: m.user }); return [...seen.values()]; };
+  const isGameCtl = (l, sid, u) => l.hostSid === sid || u.role === 'admin' || (!!l.game && l.game.by.uid === Number(u.id));
+  function pushGame(l) {
+    io.to('live:' + l.id).emit('live:game', { id: l.id, game: LG.publicState(l.game) });
+    clearTimeout(l.gameTimer); l.gameTimer = null;
+    const g = l.game;
+    if (g && g.deadline) {
+      l.gameTimer = setTimeout(() => {
+        if (lives.get(l.id) !== l || l.game !== g) return;
+        if (LG.tick(g, players(l), Date.now())) pushGame(l);
+      }, Math.max(0, g.deadline - Date.now()) + 30);
+      if (l.gameTimer.unref) l.gameTimer.unref();
+    }
+  }
 
   // Amende atomique : débite le menteur (jamais sous 0) et crédite les spectateurs, dans une transaction.
   async function applyLiePenalty(l, liarSid) {
@@ -249,6 +268,7 @@ function attachWatine(ctx) {
       socket.leave('live:' + l.id);
       io.to('live:' + l.id).emit('live:left', { id: l.id, sid });
       pushMembers(l); broadcastList();
+      if (l.game && LG.settle(l.game, players(l))) pushGame(l);
     };
 
     socket.on('live:list', (data, ack) => { if (typeof ack === 'function') ack({ lives: [...lives.values()].map(summary) }); });
@@ -258,12 +278,12 @@ function attachWatine(ctx) {
       const tv = W.validateLiveText(data.title);
       const title = tv.ok ? tv.value.slice(0, 60) : (u.pseudo + ' — Direct');
       const l = { id: 'L' + Date.now().toString(36) + (++liveSeq), title, hostUid: uid, hostSid: sid, host: pub(u), members: new Map(),
-        startedAt: new Date().toISOString(), gifts: 0, fines: 0, stake: W.stakeFor(data.stake), giftLog: new Map() };
+        startedAt: new Date().toISOString(), gifts: 0, fines: 0, stake: W.stakeFor(data.stake), giftLog: new Map(), game: null, gameTimer: null };
       l.members.set(sid, { uid, user: pub(u), cam: true, lie: null });
       lives.set(l.id, l);
       socket.join('live:' + l.id);
       broadcastList();
-      reply({ ok: true, live: summary(l), members: memberList(l), self: sid });
+      reply({ ok: true, live: summary(l), members: memberList(l), self: sid, game: null });
     }));
 
     socket.on('live:end', guard(async (u, data, reply) => {
@@ -283,7 +303,7 @@ function attachWatine(ctx) {
         io.to('live:' + l.id).emit('live:chat', { id: l.id, system: 'joined', user: pub(u), at: new Date().toISOString() });
         pushMembers(l); broadcastList();
       }
-      reply({ ok: true, live: summary(l), members: memberList(l), self: sid });
+      reply({ ok: true, live: summary(l), members: memberList(l), self: sid, game: LG.publicState(l.game) });
     }));
 
     socket.on('live:leave', guard(async (u, data, reply) => { leave(liveOf(data.id)); reply({ ok: true }); }));
@@ -364,6 +384,41 @@ function attachWatine(ctx) {
     }));
 
     // Signalisation WebRTC entre deux membres du même salon.
+    // Jeux en direct : lancement, actions (réponses, manches, tours de roue…) et fermeture, pour tout le salon.
+    socket.on('live:game:start', guard(async (u, data, reply) => {
+      const l = liveOf(data.id);
+      if (!l || !l.members.has(sid)) return reply({ error: 'live_not_found' });
+      if (!gameLimiter.hit(String(uid)).ok) return reply({ error: 'rate_limited' });
+      if (l.game && l.game.phase !== 'done' && !isGameCtl(l, sid, u)) return reply({ error: 'game_active' });
+      const r = LG.createLiveGame(String(data.game || ''), { uid, sid, user: pub(u) });
+      if (r.error) return reply({ error: r.error });
+      l.game = r.game;
+      pushGame(l);
+      io.to('live:' + l.id).emit('live:chat', { id: l.id, system: 'game', game: r.game.kind, user: pub(u), at: new Date().toISOString() });
+      reply({ ok: true, game: LG.publicState(l.game) });
+    }));
+
+    socket.on('live:game:act', guard(async (u, data, reply) => {
+      const l = liveOf(data.id);
+      if (!l || !l.members.has(sid)) return reply({ error: 'live_not_found' });
+      if (!l.game) return reply({ error: 'no_game' });
+      if (!gameLimiter.hit(String(uid)).ok) return reply({ error: 'rate_limited' });
+      const r = LG.act(l.game, { uid, sid, user: pub(u), controller: isGameCtl(l, sid, u) }, String(data.action || ''), data, players(l), Date.now());
+      if (r.error) return reply({ error: r.error });
+      pushGame(l);
+      reply({ ok: true, game: LG.publicState(l.game) });
+    }));
+
+    socket.on('live:game:close', guard(async (u, data, reply) => {
+      const l = liveOf(data.id);
+      if (!l || !l.members.has(sid)) return reply({ error: 'live_not_found' });
+      if (!l.game) return reply({ ok: true });
+      if (!isGameCtl(l, sid, u)) return reply({ error: 'not_allowed' });
+      l.game = null;
+      pushGame(l);
+      reply({ ok: true });
+    }));
+
     socket.on('rtc', (data) => {
       if (!data || typeof data.to !== 'string') return;
       if (sameLive(sid, data.to)) io.to(data.to).emit('rtc', { from: sid, key: String(data.key || '').slice(0, 80), data: data.data });

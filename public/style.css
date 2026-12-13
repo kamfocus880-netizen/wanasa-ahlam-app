@@ -470,3 +470,50 @@ body > .float-fx { position: fixed; }
 .pb-shares { font-size: .85rem; margin-top: .4rem; opacity: .95; }
 .stake-row { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
 .stake-row select { border: 1px solid var(--line); background: var(--bg); color: var(--ink); border-radius: 12px; padding: .5rem .7rem; font: inherit; }
+
+/* ===== Jeux en direct (Salon Direct) ===== */
+.lr-btn.badge { position: relative; }
+.lr-btn.badge::after { content: ''; position: absolute; top: 4px; inset-inline-end: 4px; width: 10px; height: 10px; border-radius: 50%; background: #39e27a; box-shadow: 0 0 0 2px rgba(0, 0, 0, .5); }
+.lr-game-picker { position: absolute; inset-inline-end: 4.3rem; bottom: 210px; z-index: 9; width: min(250px, calc(100% - 5.5rem)); background: rgba(16, 8, 36, .88); border: 1px solid rgba(192, 132, 252, .45); border-radius: 18px; padding: .6rem; backdrop-filter: blur(10px); box-shadow: 0 12px 40px rgba(0, 0, 0, .45); }
+.lr-game-picker[hidden], .lr-game[hidden] { display: none; }
+.lg-pick-head, .lg-head { display: flex; align-items: center; gap: .4rem; }
+.lg-pick-head strong { flex: 1; }
+.lg-pick-note { opacity: .8; margin: .3rem 0 .5rem; }
+.lg-pick-list { display: grid; gap: .35rem; }
+.lg-pick { display: flex; align-items: center; gap: .55rem; width: 100%; padding: .5rem .65rem; border-radius: 12px; border: 1px solid rgba(255, 255, 255, .15); background: rgba(255, 255, 255, .07); color: #fff; font: inherit; text-align: start; cursor: pointer; }
+.lg-pick:hover:not(:disabled) { background: rgba(168, 85, 247, .35); }
+.lg-pick.current { border-color: #39e27a; }
+.lg-pick:disabled { opacity: .45; cursor: default; }
+.lg-pick-ico { font-size: 1.35rem; }
+.lg-icon { border: 0; background: rgba(255, 255, 255, .12); color: #fff; width: 28px; height: 28px; border-radius: 50%; cursor: pointer; font-size: .85rem; flex: none; }
+.lr-game { position: absolute; top: calc(96px + env(safe-area-inset-top)); inset-inline-start: .5rem; z-index: 7; width: min(330px, calc(100% - 5rem)); max-height: calc(100% - 96px - 225px - env(safe-area-inset-top)); min-height: 44px; display: flex; flex-direction: column; background: rgba(16, 8, 36, .82); border: 1px solid rgba(192, 132, 252, .5); border-radius: 18px; backdrop-filter: blur(10px); box-shadow: 0 12px 40px rgba(0, 0, 0, .45); overflow: hidden; }
+.lr-game.min { width: auto; max-width: calc(100% - 5rem); border-radius: 999px; cursor: pointer; }
+.lg-head { padding: .45rem .5rem .45rem .7rem; background: linear-gradient(135deg, rgba(168, 85, 247, .55), rgba(236, 72, 153, .45)); }
+.lg-head strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: .92rem; }
+.lg-meta { flex: 1; opacity: .85; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lg-dot { width: 8px; height: 8px; border-radius: 50%; background: #39e27a; flex: none; animation: lgPulse 1.4s infinite; }
+@keyframes lgPulse { 50% { opacity: .3; } }
+.lg-body { padding: .55rem .65rem .7rem; overflow-y: auto; display: grid; gap: .45rem; font-size: .9rem; }
+.lr-game.min .lg-body { display: none; }
+.lg-by { opacity: .7; margin: 0; }
+.lg-q { margin: 0; font-size: .98rem; }
+.lg-choices { display: grid; gap: .3rem; }
+.lg-choice { padding: .45rem .6rem; font-size: .88rem; color: #fff; background: rgba(255, 255, 255, .1); border-color: rgba(255, 255, 255, .2); }
+.lg-choice.mine, .lg-rps-btn.mine { outline: 2px solid #f9a8d4; }
+.lg-rps { display: flex; gap: .4rem; justify-content: center; }
+.lg-rps-btn { width: 54px; height: 54px; font-size: 1.6rem; }
+.lg-timer { height: 6px; }
+.lg-status, .lg-hint { opacity: .8; margin: 0; }
+.lg-picks, .lg-scores { display: flex; flex-wrap: wrap; gap: .3rem; }
+.lg-pickres, .lg-score { background: rgba(255, 255, 255, .1); border-radius: 999px; padding: .15rem .55rem; font-size: .8rem; }
+.lg-pickres.ok { background: rgba(57, 226, 122, .3); }
+.lg-score.me { background: rgba(236, 72, 153, .45); }
+.lg-scores { border-top: 1px solid rgba(255, 255, 255, .12); padding-top: .4rem; }
+.lg-final { font-weight: 800; text-align: center; font-size: 1.05rem; }
+.lg-row, .lg-foot { display: flex; gap: .4rem; justify-content: center; flex-wrap: wrap; }
+.lg-small { padding: .35rem .8rem; font-size: .82rem; }
+.lg-bottle { font-size: 2.2rem; text-align: center; transition: transform .9s cubic-bezier(.2, .8, .2, 1); }
+.lg-out { font-size: .86rem; margin: 0; }
+.lg-wheel { width: 150px; margin: 0 auto; }
+.lg-wheel canvas { width: 150px; height: 150px; }
+@media (min-width: 860px) { .lr-game { width: 360px; } .lr-game-picker { width: 260px; } }

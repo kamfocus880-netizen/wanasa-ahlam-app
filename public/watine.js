@@ -7,6 +7,7 @@
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
   const D = {
     fr: {
+      lgBtn: 'Jeux en direct', lgPick: 'Lance un jeu pour tout le direct — il s’affiche chez tout le monde.', lgErrActive: 'Un jeu est déjà en cours dans ce direct.', lgErrNotAllowed: 'Seul l’hôte ou celui qui a lancé le jeu peut faire ça.', lgTooLate: 'Trop tard pour cette manche !', lgCooldown: 'Doucement… attends un instant.', lgNoAns: 'Personne n’a répondu.', lgRound: 'Manche', lgBy: 'Lancé par', lgAnswered: 'ont répondu', lgReveal: 'Révéler', lgNext: 'Suivant', lgStop: 'Arrêter pour tous', lgFinal: 'Classement final', lgAgain: 'Rejouer', lgClose: 'Masquer', lgMin: 'Réduire', lgExpand: 'Agrandir', lgWhichLie: 'Quelle affirmation est un mensonge ?', lgRpsQ: 'Choisis ton coup !', lgWait: 'Réponse envoyée ✓', lgTruth: 'Vérité', lgDare: 'Action', lgDone: 'Fait !', lgSpinHint: 'Fais tourner la bouteille : elle désigne un joueur du direct.', lgWheelHint: 'Chacun peut tourner la roue — les points comptent au classement du direct.', lgPts: 'pts', lgVsAI: 'Seul ? Tu affrontes Watine IA.', lgStarted: 'a lancé',
       home: 'Accueil', live: 'Direct', games: 'Jeux', moments: 'Moments', messages: 'Messages',
       hello: 'Salut', level: 'Niveau', coins: 'Pièces', livesNow: 'Directs', howFeel: 'Comment te sens-tu aujourd’hui ?',
       dailyBonus: 'Bonus du jour : +50 🪙 +20 XP', quick: 'Actions rapides', liveNow: 'En direct maintenant', noLive: 'Aucun direct pour l’instant — lance le tien !',
@@ -21,6 +22,7 @@
       giftReceived: 'Tu as reçu', you: 'toi', needCam: 'Active d’abord ta caméra 📷', camStart: 'Activer ma caméra / Monter en direct', camStop: 'Couper ma caméra', paysBack: 'paie', toViewers: 'en retour aux spectateurs !', paidYou: 't’a payé (mensonge détecté)', stakeLabel: 'Amende par mensonge détecté :', detector: 'Détecteur de mensonge', more: 'Voir plus', wheelFree: 'Tour gratuit !', wheelCost: 'Tour : 20 🪙', spin: 'Tourner',
     },
     ar: {
+      lgBtn: 'ألعاب البث', lgPick: 'ابدأ لعبة لكل المشاركين في البث — تظهر عند الجميع.', lgErrActive: 'هناك لعبة جارية في هذا البث.', lgErrNotAllowed: 'فقط المضيف أو من بدأ اللعبة يمكنه ذلك.', lgTooLate: 'فات الأوان لهذه الجولة!', lgCooldown: 'مهلاً… انتظر لحظة.', lgNoAns: 'لم يجب أحد.', lgRound: 'الجولة', lgBy: 'بدأها', lgAnswered: 'أجابوا', lgReveal: 'كشف', lgNext: 'التالي', lgStop: 'إيقاف للجميع', lgFinal: 'الترتيب النهائي', lgAgain: 'العب مجددًا', lgClose: 'إخفاء', lgMin: 'تصغير', lgExpand: 'تكبير', lgWhichLie: 'أي جملة كاذبة؟', lgRpsQ: 'اختر حركتك!', lgWait: 'تم إرسال إجابتك ✓', lgTruth: 'صراحة', lgDare: 'جرأة', lgDone: 'تم!', lgSpinHint: 'أدر الزجاجة: ستختار لاعبًا من البث.', lgWheelHint: 'يمكن للجميع تدوير العجلة — النقاط تُحسب في ترتيب البث.', lgPts: 'نقطة', lgVsAI: 'وحدك؟ ستواجه واتين IA.', lgStarted: 'بدأ لعبة',
       home: 'الرئيسية', live: 'مباشر', games: 'ألعاب', moments: 'لحظات', messages: 'الرسائل',
       hello: 'أهلاً', level: 'المستوى', coins: 'عملات', livesNow: 'بث', howFeel: 'كيف تشعر اليوم؟',
       dailyBonus: 'مكافأة اليوم: +50 🪙 +20 XP', quick: 'إجراءات سريعة', liveNow: 'بث مباشر الآن', noLive: 'لا يوجد بث حاليًا — ابدأ بثك!',
@@ -570,5 +572,7 @@
   document.addEventListener('watine:lang', applyTexts);
   document.addEventListener('watine:me', renderTop);
   bind();
-  window.WatineShell = { go, shareScore, burst, bigGift, openGifts, setStats, T, toast, errMsg };
+  const gameName = (kind) => { const x = GAMES.find((g) => g.id === kind); return x ? x.ico + ' ' + pick(x) : '🎮'; };
+  window.WatineShell = { go, shareScore, burst, bigGift, openGifts, setStats, T, toast, errMsg, pick, lang, gameName,
+    data: { GAMES, QUIZ, TOL, TRUTHS, DARES, WHEEL_LABELS, COMPLIMENTS } };
 })();

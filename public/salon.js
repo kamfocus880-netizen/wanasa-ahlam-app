@@ -259,6 +259,7 @@
     if (R.stream) showSelf();
     syncButtons(); counters();
     R.watch = setInterval(watchdog, 700);
+    document.dispatchEvent(new CustomEvent('salon:open', { detail: { id: R.id, self: R.self, host, game: r.game || null } }));
   }
   function close() {
     if (!R) return;
@@ -266,7 +267,7 @@
     clearInterval(R.watch); clearInterval(R.relayTimer);
     if (R.stream) R.stream.getTracks().forEach((t) => t.stop());
     for (const pc of [...R.send.values(), ...R.recv.values()]) pc.close();
-    R = null; $('#liveRoom').hidden = true; document.body.classList.remove('no-scroll'); $('#lrGrid').textContent = '';
+    R = null; document.dispatchEvent(new CustomEvent('salon:close')); $('#liveRoom').hidden = true; document.body.classList.remove('no-scroll'); $('#lrGrid').textContent = '';
   }
   async function start(title, stake) {
     let stream;
@@ -322,6 +323,7 @@
     s.on('live:chat', (m) => {
       if (!R || R.id !== m.id) return;
       if (m.system === 'joined') addChat({ user: m.user, text: T('joined'), system: true });
+      else if (m.system === 'game') addChat({ user: m.user, text: T('lgStarted') + ' ' + W().gameName(m.game) + ' 🎮', system: true, kind: 'game' });
       else if (m.system === 'payback') addChat({ user: m.user, text: T('paysBack') + ' ' + m.total + ' 🪙 ' + T('toViewers') + ' 🚨', system: true, kind: 'fine' });
       else addChat(m);
     });
@@ -361,5 +363,5 @@
     ['❤️', '😂', '😮', '🔥', '👏', '🕵️'].forEach((e) => { const b = el('button', 'react', e); b.type = 'button'; b.addEventListener('click', () => R && socket.emit('live:react', { id: R.id, emoji: e }, () => {})); rx.appendChild(b); });
     window.addEventListener('beforeunload', () => { if (R && socket) socket.emit(R.host ? 'live:end' : 'live:leave', { id: R.id }); });
   }
-  window.Salon = { bind, start, join, close, init, get state() { return R; } };
+  window.Salon = { bind, start, join, close, init, get state() { return R; }, get socket() { return socket; } };
 })();

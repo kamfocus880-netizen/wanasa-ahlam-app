@@ -149,9 +149,21 @@
       <button type="button" class="lr-btn" id="lrLieToggle" title="Détecteur de mensonge">🕵️</button>
       <button type="button" class="lr-btn" id="lrCam" title="Changer de caméra">🔄</button>
       <button type="button" class="lr-btn" id="lrMic" title="Micro">🎤</button>
+      <button type="button" class="lr-btn" id="lrGames" title="Jeux / ألعاب" aria-label="Jeux">🎮</button>
       <button type="button" class="lr-btn" id="lrGift" title="Cadeaux">🎁</button>
       <button type="button" class="lr-btn" id="lrHeart" title="J'aime">❤️</button>
     </div>
+    <!-- Jeux en direct : sélecteur compact + mini-interface synchronisée -->
+    <div class="lr-game-picker" id="lrGamePicker" hidden>
+      <div class="lg-pick-head"><strong id="lgPickTitle"></strong><button type="button" class="lg-icon" id="lgPickClose" aria-label="close">✕</button></div>
+      <p class="small lg-pick-note" id="lgPickNote"></p>
+      <div class="lg-pick-list" id="lgPickList"></div>
+    </div>
+    <section class="lr-game" id="lrGamePanel" hidden aria-live="polite">
+      <header class="lg-head" id="lgHead"><span class="lg-dot"></span><strong id="lgTitle"></strong><span class="lg-meta small" id="lgMeta"></span>
+        <button type="button" class="lg-icon" id="lgMin" aria-label="minimize">▁</button><button type="button" class="lg-icon" id="lgClose" aria-label="close">✕</button></header>
+      <div class="lg-body" id="lgBody"></div>
+    </section>
     <div class="lr-bottom">
       <div class="lr-chat" id="lrChat"></div>
       <div class="lr-reacts" id="lrReacts"></div>
@@ -267,5 +279,6 @@
   <script src="/app.js"></script>
   <script src="/salon.js"></script>
   <script src="/watine.js"></script>
+  <script src="/live-games.js"></script>
 </body>
 </html>
