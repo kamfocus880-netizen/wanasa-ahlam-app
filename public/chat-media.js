@@ -152,7 +152,7 @@
   // ---------- rendu dans les bulles ----------
   function renderAttachment(a, mine) {
     const k = a.kind;
-    if (k === 'voice') { const w = el('div', 'att att-voice'); w.append(icoSpan('att-ico', 'mic'), player(a.url, a.duration, 'vp-voice'), downloadBtn(a, 'dl-voice')); return w; }
+    if (k === 'voice') { const w = el('div', 'att att-voice'); w.append(icoSpan('att-ico', 'mic'), player(a.url, a.duration, 'vp-voice')); return w; } // pas de bouton télécharger sur les vocaux
     if (k === 'audio') {
       const w = el('div', 'att att-music');
       const head = el('div', 'att-music-head'); head.append(icoSpan('att-ico music', 'music'));

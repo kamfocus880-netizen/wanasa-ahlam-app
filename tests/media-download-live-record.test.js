@@ -40,10 +40,10 @@ describe('Téléchargement des médias (?download=1)', () => {
     const d = await fetch(base + '/media/00000000-0000-4000-8000-000000000002?download=1');
     expect(d.headers.get('content-disposition')).toMatch(/^attachment; filename="vocal.webm"/);
   });
-  it('bouton SVG de téléchargement sur photo (+ visionneuse), vidéo, vocal, musique, document', () => {
+  it('bouton SVG de téléchargement sur photo (+ visionneuse), vidéo, musique, document (pas sur les vocaux)', () => {
     const cm = read('public/chat-media.js'); const app = read('public/app.js'); const html = read('public/index.html');
     expect(cm).toContain("u.split('?')[0] + '?download=1'");
-    for (const c of ["downloadBtn(a, 'dl-voice')", "downloadBtn(a, 'dl-video')", "dl.href = dlHref(a.url)", "d.href = dlHref(a.url)"]) expect(cm).toContain(c);
+    expect(cm).not.toContain("downloadBtn(a, 'dl-voice')"); for (const c of ["downloadBtn(a, 'dl-video')", "dl.href = dlHref(a.url)", "d.href = dlHref(a.url)"]) expect(cm).toContain(c);
     expect(app).toContain("window.ChatMedia.downloadBtn("); expect(app).toContain("'dl-photo'");
     expect(app).toContain("window.ChatMedia.dlHref(m.image)");
     expect(html).toContain('id="viewerDl"');
@@ -58,7 +58,7 @@ describe('Enregistrement du Live', () => {
     expect(html).toContain('id="lrRec"');
     expect(html.indexOf('id="lrRec"')).toBeGreaterThan(html.indexOf('class="lr-side"'));
     expect(html).toContain('<script src="/live-record.js"></script>');
-    expect(sw).toContain('/live-record.js'); expect(sw).toMatch(/watine-v1[4-6]/);
+    expect(sw).toContain('/live-record.js'); expect(sw).toMatch(/watine-v1[4-7]/);
   });
   it('MediaRecorder avec repli de codec, flux local ou distant, téléchargement auto + bouton, arrêt à la fermeture du Live', () => {
     for (const s of ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', "'video/webm', 'video/mp4'", 'new MediaRecorder', 'S.stream', 'srcObject', 'captureStream', "salon:close", "a.download = name", "'watine-live-'", 'liveRecSaved', "P('dl')", 'lr-rec-time']) expect(lr).toContain(s);

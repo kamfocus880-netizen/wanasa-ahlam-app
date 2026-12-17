@@ -10,8 +10,10 @@ const { attachWatine } = require('./watine');
 const { createPush } = require('./push');
 const WL = require('./watine-logic');
 const ATT = require('./attachments');
+const { attachCalls } = require('./calls');
+const CL = require('./call-logic');
 
-function createApp({ pool, jwtSecret, log = console, publicDir = path.join(__dirname, '..', 'public'), rate = {}, maxUsers = 3, push: pushOpt = null, env = process.env }) {
+function createApp({ pool, jwtSecret, log = console, publicDir = path.join(__dirname, '..', 'public'), rate = {}, maxUsers = 3, push: pushOpt = null, env = process.env, callOpts = {} }) {
   if (!jwtSecret || jwtSecret.length < 32) throw new Error('JWT_SECRET missing or too short');
   const app = express();
   const server = http.createServer(app);
@@ -118,6 +120,7 @@ function createApp({ pool, jwtSecret, log = console, publicDir = path.join(__dir
         size: row.media_size != null ? Number(row.media_size) : null, duration: row.media_dur != null ? Number(row.media_dur) : null,
       } : null,
       deleted: row.deleted,
+      call: row.call && !row.deleted ? row.call : null,
       createdAt: row.created_at,
       user: {
         id: Number(row.user_id),
@@ -225,13 +228,35 @@ function createApp({ pool, jwtSecret, log = console, publicDir = path.join(__dir
     if (!pushLimiter.hit(String(req.user.id)).ok) return fail(res, 429, 'rate_limited');
     const r = await push.subscribe(req.user.id, req.body || {}, req.headers['user-agent']);
     if (!r.ok) return fail(res, 400, r.error);
-    res.json({ ok: true });
+    await q('update wanasa.users set push_enabled=true where id=$1', [req.user.id]).catch(() => {});
+    res.json({ ok: true, enabled: true });
   }));
+  // Désactivation : uniquement sur demande explicite de l'utilisateur (jamais à la déconnexion / mise à jour).
   app.post('/api/push/unsubscribe', auth, wrap(async (req, res) => {
-    const r = await push.unsubscribe(req.user.id, (req.body || {}).endpoint);
+    const body = req.body || {};
+    const r = await push.unsubscribe(req.user.id, body.endpoint);
     if (!r.ok) return fail(res, 400, r.error);
+    if (body.disable === true) await q('update wanasa.users set push_enabled=false where id=$1', [req.user.id]).catch(() => {});
     res.json({ ok: true });
   }));
+  // Préférence mémorisée côté serveur (null = jamais choisi, true = activées, false = désactivées par l'utilisateur).
+  app.get('/api/push/status', auth, wrap(async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const r = await q('select count(*)::int as n from wanasa.push_subscriptions where user_id=$1', [req.user.id]).catch(() => ({ rows: [{ n: 0 }] }));
+    const pref = req.user.push_enabled === undefined ? null : req.user.push_enabled;
+    res.json({ enabled: pref, devices: (r.rows[0] && r.rows[0].n) || 0, available: !!(push.enabled && push.publicKey) });
+  }));
+  // Renouvellement automatique par le service worker (pushsubscriptionchange) : l'ancien endpoint identifie l'appareil.
+  app.post('/api/push/resubscribe', wrap(async (req, res) => {
+    if (!push.enabled) return fail(res, 503, 'push_disabled');
+    if (!pushLimiter.hit('re:' + req.ip).ok) return fail(res, 429, 'rate_limited');
+    const body = req.body || {};
+    const r = await push.replace(body.oldEndpoint, body.subscription, req.headers['user-agent']);
+    if (!r.ok) return fail(res, r.error === 'unknown_endpoint' ? 404 : 400, r.error);
+    res.json({ ok: true });
+  }));
+  // Serveurs ICE pour les appels (STUN + TURN si configuré).
+  app.get('/api/ice', auth, (req, res) => { res.setHeader('Cache-Control', 'no-store'); res.json({ iceServers: CL.iceServersFromEnv(env), ringMs: callOpts.ringMs || CL.CALL_RING_MS }); });
 
   app.patch('/api/me', auth, wrap(async (req, res) => {
     const { pseudo, avatarId, lang } = req.body || {};
@@ -340,7 +365,7 @@ function createApp({ pool, jwtSecret, log = console, publicDir = path.join(__dir
          (select count(*)::int from wanasa.messages m
             where m.room_id=r.id and m.id > coalesce(rm.last_read_id,0) and m.user_id is distinct from $1 and not m.deleted
               and m.user_id not in (select blocked_id from wanasa.blocks where blocker_id=$1)) as unread,
-         lm.id as last_id, lm.body as last_body, lm.media_id as last_media, lm.created_at as last_at, lm.deleted as last_deleted, (select coalesce(kind, 'image') from wanasa.media where id=lm.media_id) as last_kind,
+         lm.id as last_id, lm.body as last_body, lm.media_id as last_media, lm.created_at as last_at, lm.deleted as last_deleted, lm.call as last_call, (select coalesce(kind, 'image') from wanasa.media where id=lm.media_id) as last_kind,
          ou.id as other_id, ou.pseudo as other_pseudo, ou.avatar_id as other_avatar, ou.role as other_role, ou.last_seen as other_last_seen
        from wanasa.rooms r
        left join wanasa.room_members rm on rm.room_id=r.id and rm.user_id=$1
@@ -358,7 +383,7 @@ function createApp({ pool, jwtSecret, log = console, publicDir = path.join(__dir
         isDm: x.is_dm,
         unread: x.unread,
         last: x.last_id
-          ? { body: x.last_deleted ? '' : x.last_body, image: !x.last_deleted && !!x.last_media, kind: !x.last_deleted && x.last_media ? x.last_kind : null, deleted: x.last_deleted, at: x.last_at }
+          ? { body: x.last_deleted ? '' : x.last_body, image: !x.last_deleted && !!x.last_media, kind: !x.last_deleted && x.last_media ? x.last_kind : null, deleted: x.last_deleted, call: x.last_deleted ? null : (x.last_call || null), at: x.last_at }
           : null,
         other: x.is_dm && x.other_id
           ? L.publicUser({ id: x.other_id, pseudo: x.other_pseudo, avatar_id: x.other_avatar, role: x.other_role, last_seen: x.other_last_seen }, presence)
@@ -525,6 +550,7 @@ function createApp({ pool, jwtSecret, log = console, publicDir = path.join(__dir
 
   // ---------- Watine : jeux, moments, cadeaux, Salon Direct ----------
   const watine = attachWatine({ app, io, q, auth, wrap, fail, L, presence, pool, push });
+  const calls = attachCalls({ io, q, push, roomAccess, emitToRoom, shapeMsg, pub: (u) => L.publicUser(u, presence), log, opts: callOpts });
 
   // ---------- Watine — Détecteur de mensonge (page autonome) ----------
   // Le détecteur n'existe que dans le Live (bouton 🔍) : l'ancienne page autonome renvoie vers l'accueil.
@@ -630,6 +656,7 @@ function createApp({ pool, jwtSecret, log = console, publicDir = path.join(__dir
     }));
 
     watine.onSocket(socket, uid, guard);
+    calls.onSocket(socket, uid, guard);
 
     socket.on('disconnect', () => {
       if (presence.disconnect(uid)) {
@@ -639,7 +666,7 @@ function createApp({ pool, jwtSecret, log = console, publicDir = path.join(__dir
     });
   });
 
-  return { app, server, io, presence, watine, push };
+  return { app, server, io, presence, watine, push, calls };
 }
 
 module.exports = { createApp };

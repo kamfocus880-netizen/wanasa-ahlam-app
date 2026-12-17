@@ -240,6 +240,8 @@
         <button class="icon-btn back" id="backBtn" type="button" aria-label="back">‹</button>
         <div class="chat-avatar" id="chatAvatar"></div>
         <div class="chat-meta"><strong id="chatTitle"></strong><span id="chatSub" class="muted small"></span></div>
+        <button class="icon-btn call-head-btn" id="callVoiceBtn" type="button" aria-label="Appel vocal"></button>
+        <button class="icon-btn call-head-btn" id="callVideoBtn" type="button" aria-label="Appel vidéo"></button>
         <button class="icon-btn" id="chatMenuBtn" type="button" aria-label="menu" hidden>⋮</button>
       </header>
       <div class="messages" id="messages" aria-live="polite"></div>
@@ -284,6 +286,11 @@
     <label class="field"><span data-i18n="pseudo"></span><input id="profPseudo" maxlength="24" /></label>
     <p class="muted small" id="profEmail" dir="ltr"></p>
     <p class="error" id="profError"></p>
+    <div class="settings-notif" id="notifSettings">
+      <label class="switch-row"><span class="switch-lbl" id="pushToggleLbl">Notifications</span><input type="checkbox" id="pushToggle" role="switch" /><span class="switch-ui" aria-hidden="true"></span></label>
+      <label class="switch-row"><span class="switch-lbl" id="soundToggleLbl">Sons</span><input type="checkbox" id="soundToggle" role="switch" /><span class="switch-ui" aria-hidden="true"></span></label>
+      <p class="muted small" id="pushToggleHint"></p>
+    </div>
     <h3 class="small" data-i18n="blockedList"></h3>
     <ul id="blockedList" class="user-list compact"></ul>
     <div class="row end"><button class="btn ghost" type="button" data-close data-i18n="close"></button><button class="btn primary" id="profSave" type="button" data-i18n="save"></button></div>
@@ -325,6 +332,7 @@
   <script src="/live-heart-ar.js"></script>
   <script src="/live-record.js"></script>
   <script src="/push-client.js"></script>
+  <script src="/calls.js"></script>
   <script src="/live-fx.js"></script>
 </body>
 </html>

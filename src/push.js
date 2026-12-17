@@ -77,7 +77,7 @@ function createPush({ q, env = process.env, log = console, webpush, now } = {}) 
     let sent = 0; let removed = 0;
     await Promise.all(rows.map(async (s) => {
       try {
-        await wp.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, data, { TTL: 3600, urgency: payload.kind === 'message' || payload.kind === 'live' ? 'high' : 'normal', topic: String(payload.tag || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 32) || undefined });
+        await wp.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, data, { TTL: payload.kind === 'call' ? 60 : 3600, urgency: ['message', 'live', 'call', 'call-missed'].includes(payload.kind) ? 'high' : 'normal', topic: String(payload.tag || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 32) || undefined });
         sent++;
       } catch (e) {
         const code = e && e.statusCode;
@@ -135,9 +135,19 @@ function createPush({ q, env = process.env, log = console, webpush, now } = {}) 
     const r = await q('delete from wanasa.push_subscriptions where user_id=$1 and endpoint=$2', [Number(userId), endpoint]);
     return { ok: true, removed: r.rowCount || 0 };
   }
+  // Remplace un abonnement renouvelé par le navigateur (même appareil, même utilisateur).
+  async function replace(oldEndpoint, sub, userAgent) {
+    const v = validSubscription(sub); if (!v.ok) return v;
+    if (typeof oldEndpoint !== 'string' || !oldEndpoint) return { ok: false, error: 'invalid_subscription' };
+    const r = await q('select user_id from wanasa.push_subscriptions where endpoint=$1', [oldEndpoint]);
+    const row = r && r.rows && r.rows[0];
+    if (!row) return { ok: false, error: 'unknown_endpoint' };
+    if (oldEndpoint !== v.value.endpoint) await q('delete from wanasa.push_subscriptions where endpoint=$1', [oldEndpoint]);
+    return subscribe(row.user_id, sub, userAgent);
+  }
   const flush = () => Promise.all([...pending]);
 
-  return { enabled, publicKey: enabled ? publicKey : '', notifyUsers, notifyOthers, notifyMessage, notifyLive, notifyNews, messageRecipients, subscribe, unsubscribe, sendTo, flush };
+  return { enabled, publicKey: enabled ? publicKey : '', notifyUsers, notifyOthers, notifyMessage, notifyLive, notifyNews, messageRecipients, subscribe, unsubscribe, replace, sendTo, flush };
 }
 
 module.exports = { createPush, validSubscription, formatPayload, livePayload, messagePayload, newsPayload, KIND_LABEL };

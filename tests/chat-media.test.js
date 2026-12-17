@@ -150,7 +150,7 @@ describe('Client — vocaux, aperçu avant envoi, lecteurs', () => {
     for (const k of ['media', 'audio', 'doc']) expect(html).toContain('data-pick="' + k + '"');
     const compHtml = html.slice(html.indexOf('id="composer"'), html.indexOf('id="cannotPost"')); expect(compHtml).not.toMatch(/[📎🎤➤]/); expect(cm).toContain("['#attachBtn', 'clip'], ['#micBtn', 'mic'], ['#sendBtn', 'send']");
     expect(html.indexOf('/app.js')).toBeLessThan(html.indexOf('/chat-media.js'));
-    const sw = read('public/sw.js'); expect(sw).toMatch(/watine-v1[4-6]/); expect(sw).toContain('/chat-media.js');
+    const sw = read('public/sw.js'); expect(sw).toMatch(/watine-v1[4-7]/); expect(sw).toContain('/chat-media.js');
   });
   it('CSP : blob: autorisé pour img-src et media-src (aperçus locaux), connexion du micro', () => {
     const src = read('src/app.js'); const csp = src.slice(src.indexOf('const CSP = ['), src.indexOf("].join('; ')"));

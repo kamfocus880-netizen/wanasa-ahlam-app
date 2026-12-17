@@ -161,3 +161,8 @@ CREATE TABLE IF NOT EXISTS wanasa.push_subscriptions (
 );
 CREATE INDEX IF NOT EXISTS push_subscriptions_user ON wanasa.push_subscriptions (user_id);
 ALTER TABLE wanasa.push_subscriptions ENABLE ROW LEVEL SECURITY;
+
+-- Appels vocaux / vidéo : journal d'appel dans la conversation (type, statut, durée).
+ALTER TABLE wanasa.messages ADD COLUMN IF NOT EXISTS call jsonb;
+-- Préférence des notifications push (null = jamais choisi, true = activées, false = désactivées par l'utilisateur).
+ALTER TABLE wanasa.users ADD COLUMN IF NOT EXISTS push_enabled boolean;

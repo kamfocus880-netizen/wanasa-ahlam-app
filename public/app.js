@@ -216,7 +216,7 @@
       top.append(el('span', 'conv-name', r.isDm ? r.name : '# ' + displayRoomName(r)), el('span', 'conv-time', r.last ? fmtShort(r.last.at) : ''));
       const last = el('div', 'conv-last');
       const typing = typingText(r.id);
-      last.appendChild(el('span', '', typing || (r.last ? (r.last.deleted ? t('deletedShort') : r.last.body || lastMediaLabel(r.last)) : '')));
+      last.appendChild(el('span', '', typing || (r.last ? (r.last.deleted ? t('deletedShort') : (r.last.call && window.WatineCalls ? window.WatineCalls.logText(r.last.call, false) : r.last.body) || lastMediaLabel(r.last)) : '')));
       if (r.unread) last.appendChild(el('span', 'count', r.unread > 99 ? '99+' : String(r.unread)));
       body.append(top, last);
       li.append(av, body);
@@ -329,7 +329,8 @@
         b.appendChild(pw);
       }
       if (m.attachment && m.attachment.kind !== 'image' && window.ChatMedia) { b.appendChild(window.ChatMedia.renderAttachment(m.attachment, mine)); row.classList.add('has-att', 'att-' + m.attachment.kind); }
-      if (m.body) b.appendChild(el('div', 'text', m.body));
+      if (m.call && window.WatineCalls) { b.appendChild(window.WatineCalls.logNode(m, mine)); row.classList.add('has-call'); }
+      else if (m.body) b.appendChild(el('div', 'text', m.body));
     }
     b.appendChild(el('div', 'meta', m.pending ? t('sending') : fmtTime(m.createdAt)));
     if (!m.deleted && !m.pending) {
@@ -479,7 +480,7 @@
       const room = S.rooms.find((r) => r.id === m.roomId);
       const tm = S.typing.get(m.roomId); if (tm) tm.delete(m.user.id);
       if (!room) { loadRooms(); return; }
-      room.last = { body: m.body, image: !!m.image, kind: m.attachment ? m.attachment.kind : null, deleted: false, at: m.createdAt };
+      room.last = { body: m.body, image: !!m.image, kind: m.attachment ? m.attachment.kind : null, call: m.call || null, deleted: false, at: m.createdAt };
       if (S.current && S.current.id === m.roomId) {
         if (!S.messages.some((x) => x.id === m.id || (m.clientId && x.clientId === m.clientId))) {
           S.messages.push(m);

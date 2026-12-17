@@ -132,8 +132,8 @@ describe('Interface : panneau Effets du Live (Image / Voix) et changeur de voix 
     for (const s of ["row.id = 'pvVoices'", "'pv-voice-chip'", "vpill.id = 'recVoice'", 'VFX().transformBlob(item.orig.blob, want)', 'if (item.processing) await item.processing;', "applyVoice(item, voicePref)", "localStorage.setItem('wa_voice'"]) expect(cm).toContain(s);
     expect(cm.indexOf('applyVoice(item, voicePref)')).toBeLessThan(cm.indexOf("const s = $('#pvSend'); if (s) s.click();"));
   });
-  it('scripts chargés et mis en cache (SW v16), styles présents', () => {
-    expect(sw).toContain("const CACHE = 'watine-v16'"); expect(sw).toContain("'/voice-fx.js'"); expect(sw).toContain("'/live-fx.js'");
+  it('scripts chargés et mis en cache (SW v17), styles présents', () => {
+    expect(sw).toContain("const CACHE = 'watine-v17'"); expect(sw).toContain("'/voice-fx.js'"); expect(sw).toContain("'/live-fx.js'");
     expect(html.indexOf('/voice-fx.js')).toBeLessThan(html.indexOf('/chat-media.js')); expect(html).toContain('src="/live-fx.js"');
     for (const s of ['.lr-fx-panel {', '.fx-chip.on .fx-swatch', '.pv-voice-chip.on', '.rec-voice {', '.lr-fx.fx-on .fx-dot']) expect(css).toContain(s);
   });
