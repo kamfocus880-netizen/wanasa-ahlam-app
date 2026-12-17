@@ -1005,21 +1005,50 @@ body.in-call .toast { bottom: auto; top: calc(max(14px, env(safe-area-inset-top)
 .call-ui.video .call-grid[data-n="1"] .call-tag { bottom: auto; top: calc(max(14px, env(safe-area-inset-top)) + 56px); }
 
 /* ===================== Messagerie mobile : barre de navigation TOUJOURS visible, barre de saisie juste au-dessus ===================== */
+/* Cause racine du bug « barre de saisie absente » (historique long) : #main est une grille sans rangée explicite
+   (rangée implicite « auto » = hauteur du contenu) et .messages (flex: 1) gardait min-height: auto. Avec beaucoup de
+   messages, la conversation prenait la hauteur de tout l'historique : la barre de saisie était repoussée sous la
+   navigation / hors écran et coupée par overflow: hidden, et la liste ne défilait plus. */
 :root { --wa-kb: 0px; --wa-nav-gap: 10px; }
+.main { grid-template-rows: minmax(0, 1fr); }
+.sidebar, .chat { min-height: 0; }
+.chat > .messages { flex: 1 1 auto; min-height: 0; padding-bottom: .9rem; scroll-padding-bottom: .9rem; }
+.chat > .chat-head, .chat > .composer, .chat > .rec-bar, .chat > .send-preview, .chat > .attach-sheet, .chat > .cannot-post, .chat > #cannotPost { flex: none; }
 @media (max-width: 859px) {
   /* La barre du bas n'est plus masquée quand une conversation est ouverte */
   body[data-tab="messages"].in-chat-open .wnav,
   body.in-chat-open .wnav { display: flex; }
-  /* Conversation dans la même zone que la liste (au-dessus de la navigation), plus en plein écran par-dessus */
+  /* Zone de messagerie ancrée à l'écran (position: fixed), son bas s'arrête juste au-dessus de la navigation
+     (--wa-main-bottom mesuré en JS) ; ne dépend plus de 100dvh ni de body[data-tab]. */
+  #main:not([hidden]),
   body[data-tab="messages"] #main,
   body[data-tab="messages"] #main.in-chat {
-    position: relative; inset: auto; z-index: auto;
-    height: calc(var(--wa-vh, 100dvh) - var(--wa-kb, 0px) - var(--wnav-h, 72px) - max(12px, calc(env(safe-area-inset-bottom) + 6px)) - var(--wa-nav-gap));
+    position: fixed; left: 0; right: 0; height: auto; z-index: 25;
+    top: var(--wa-main-top, 0px);
+    bottom: var(--wa-main-bottom, calc(96px + env(safe-area-inset-bottom)));
   }
-  body[data-tab="messages"] #main.in-chat .composer { margin-bottom: .35rem; }
-  body[data-tab="messages"] #main.in-chat .chat-head { padding-top: max(.5rem, env(safe-area-inset-top)); }
+  body[data-tab="messages"] #main.in-chat .composer, #main.in-chat .composer { margin-bottom: .35rem; }
+  #main.in-chat .chat-head { padding-top: max(.5rem, env(safe-area-inset-top)); }
   /* Clavier ouvert : la navigation passe sous le clavier, la saisie reste juste au-dessus du clavier */
   body.kb-open .wnav { visibility: hidden; }
+  body.kb-open #main:not([hidden]),
   body.kb-open[data-tab="messages"] #main,
-  body.kb-open[data-tab="messages"] #main.in-chat { height: calc(var(--wa-vh, 100dvh) - 6px); }
+  body.kb-open[data-tab="messages"] #main.in-chat { bottom: var(--wa-main-bottom, 6px); }
 }
+
+/* ===================== Appels : changeur de voix (8 voix, temps réel) ===================== */
+.cbtn.voice { position: relative; background: linear-gradient(160deg, rgba(245,199,126,.28), rgba(192,134,46,.18)); border-color: rgba(245,199,126,.75); color: var(--call-gold); box-shadow: 0 0 18px rgba(245,199,126,.35), inset 0 1px 0 rgba(255,255,255,.25); }
+.cbtn.voice.on { background: linear-gradient(160deg, var(--call-gold), var(--call-gold-2)); color: #2a1a05; }
+.cv-badge { position: absolute; top: -4px; inset-inline-end: -4px; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: .8rem; background: #1b1220; border: 1px solid var(--call-gold); box-shadow: 0 2px 8px rgba(0,0,0,.4); }
+.call-voice-sheet { position: absolute; inset: 0; z-index: 11; background: rgba(0,0,0,.5); display: grid; place-items: end center; padding: 16px 12px max(16px, env(safe-area-inset-bottom)); animation: callIn .2s; }
+.call-voice-card { width: min(440px, 100%); border-radius: 26px; padding: 16px; display: flex; flex-direction: column; gap: 10px; background: rgba(28, 20, 36, .88); border: 1px solid rgba(245,199,126,.4); backdrop-filter: blur(22px); -webkit-backdrop-filter: blur(22px); color: var(--call-ink); box-shadow: 0 -10px 40px rgba(0,0,0,.45); }
+.call-voice-card h3 { margin: 0; color: var(--call-gold); font-size: 1.02rem; text-align: center; }
+.call-voice-hint { margin: 0; font-size: .78rem; opacity: .75; text-align: center; }
+.call-voice-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.call-voice-chip { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 4px; border-radius: 18px; border: 1px solid rgba(245,199,126,.25); background: rgba(255,255,255,.06); color: inherit; font: inherit; font-size: .74rem; font-weight: 700; cursor: pointer; transition: transform .15s, background .15s; }
+.call-voice-chip .cv-ico { font-size: 1.45rem; line-height: 1; }
+.call-voice-chip .cv-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.call-voice-chip.on { background: linear-gradient(160deg, var(--call-gold), var(--call-gold-2)); color: #2a1a05; border-color: rgba(255,255,255,.55); box-shadow: 0 0 20px rgba(245,199,126,.5); }
+.call-voice-chip:active { transform: scale(.94); }
+.call-voice-close { align-self: center; color: var(--call-ink); }
+

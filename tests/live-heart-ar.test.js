@@ -257,7 +257,7 @@ describe('💖 instantané, MediaPipe en arrière-plan silencieux', () => {
     const html = fs.readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
     const ix = (f) => html.indexOf('/' + f + '.js'); expect(ix('heart-gesture')).toBeLessThan(ix('heart-vision')); expect(ix('heart-vision')).toBeLessThan(ix('live-heart-ar'));
     const sw = fs.readFileSync(new URL('../public/sw.js', import.meta.url), 'utf8');
-    expect(sw).toMatch(/watine-v1[0-8]/); for (const f of ['heart-gesture', 'heart-vision', 'live-heart-ar']) expect(sw).toContain('/' + f + '.js');
+    expect(sw).toMatch(/watine-v1[0-9]/); for (const f of ['heart-gesture', 'heart-vision', 'live-heart-ar']) expect(sw).toContain('/' + f + '.js');
   });
   it('CSP : WebAssembly + jsDelivr (script/worker) + Google Storage (modèle) + blob: autorisés pour MediaPipe', () => {
     const src = fs.readFileSync(new URL('../src/app.js', import.meta.url), 'utf8');

@@ -657,33 +657,55 @@
     $('#messages').addEventListener('scroll', (e) => { if (e.target.scrollTop < 40 && S.hasMore && !S.loadingOlder) { S.loadingOlder = true; loadOlder().finally(() => (S.loadingOlder = false)); } });
   }
 
-  // ---------- messagerie mobile : hauteur de la barre de navigation + clavier (visualViewport) ----------
+  // ---------- messagerie mobile : zone de conversation ancrée au-dessus de la barre de navigation + clavier ----------
+  // #main est en position: fixed sur mobile ; son bas (--wa-main-bottom) = hauteur réelle de la navigation + son décalage
+  // + un petit espace, mesurés ici (indépendant de 100dvh, de la langue RTL/LTR et de l'onglet).
   (() => {
     const root = document.documentElement;
     const nav = document.querySelector('.wnav');
-    const measureNav = () => { if (nav && nav.offsetHeight) root.style.setProperty('--wnav-h', nav.offsetHeight + 'px'); };
-    measureNav();
-    if (nav && window.ResizeObserver) new ResizeObserver(measureNav).observe(nav);
-    window.addEventListener('resize', measureNav);
+    const GAP = 10;
     const vv = window.visualViewport;
-    if (!vv) return;
-    let base = Math.max(window.innerHeight, vv.height);
-    const sync = () => {
-      const layoutH = window.innerHeight;
-      // hauteur visible réelle (barres du navigateur comprises)
-      root.style.setProperty('--wa-vh', Math.round(Math.min(layoutH, vv.height + vv.offsetTop)) + 'px');
-      base = Math.max(base, layoutH);
-      if (layoutH > base - 40 && vv.height > base - 40) base = Math.max(layoutH, vv.height);
-      const kb = Math.max(0, Math.round(layoutH - vv.height - vv.offsetTop));
-      const open = kb > 120 || (layoutH < base - 120);
+    let base = Math.max(window.innerHeight, vv ? vv.height : 0);
+    let stick = true; // la liste était en bas : on y reste quand la zone change de taille
+    const box = () => document.querySelector('#messages');
+    const navVisible = () => nav && getComputedStyle(nav).display !== 'none';
+    const place = () => {
+      const ih = window.innerHeight;
+      const vh = vv ? vv.height : ih; const vt = vv ? vv.offsetTop : 0;
+      if (nav && nav.offsetHeight) root.style.setProperty('--wnav-h', nav.offsetHeight + 'px');
+      root.style.setProperty('--wa-vh', Math.round(Math.min(ih, vh + vt)) + 'px');
+      base = Math.max(base, ih);
+      if (ih > base - 40 && vh > base - 40) base = Math.max(ih, vh);
+      const kb = Math.max(0, Math.round(ih - vh - vt));
+      const open = (kb > 120 || ih < base - 120) && !!document.activeElement && /^(TEXTAREA|INPUT)$/.test(document.activeElement.tagName);
       root.style.setProperty('--wa-kb', kb + 'px');
-      document.body.classList.toggle('kb-open', open && !!document.activeElement && /^(TEXTAREA|INPUT)$/.test(document.activeElement.tagName));
-      if (document.body.classList.contains('kb-open')) { const box = document.querySelector('#messages'); if (box) box.scrollTop = box.scrollHeight; }
+      document.body.classList.toggle('kb-open', open);
+      let bottom = 0; let top = 0;
+      if (open) { bottom = kb + 6; top = Math.max(0, Math.round(vt)); }
+      else if (navVisible()) { const nb = parseFloat(getComputedStyle(nav).bottom) || 0; bottom = Math.round(nb + nav.offsetHeight + GAP); }
+      root.style.setProperty('--wa-main-bottom', bottom + 'px');
+      root.style.setProperty('--wa-main-top', top + 'px');
+      // les conteneurs en overflow: hidden ne doivent jamais rester décalés (focus / scrollIntoView)
+      for (const sel of ['#main', '#chat']) { const e = document.querySelector(sel); if (e && e.scrollTop) e.scrollTop = 0; }
+      const m = box(); if (m && (stick || open)) m.scrollTop = m.scrollHeight;
     };
-    vv.addEventListener('resize', sync); vv.addEventListener('scroll', sync);
-    document.addEventListener('focusin', () => setTimeout(sync, 60));
-    document.addEventListener('focusout', () => setTimeout(sync, 120));
-    sync();
+    window.WAplace = place;
+    place();
+    if (window.ResizeObserver) {
+      const ro = new ResizeObserver(() => { const m = box(); if (m && stick) m.scrollTop = m.scrollHeight; });
+      if (nav) new ResizeObserver(place).observe(nav);
+      const m = box(); if (m) ro.observe(m);
+    }
+    const m0 = box(); if (m0) m0.addEventListener('scroll', () => { stick = m0.scrollHeight - m0.scrollTop - m0.clientHeight < 80; }, { passive: true });
+    for (const sel of ['#main', '#chat']) { const e = document.querySelector(sel); if (e) e.addEventListener('scroll', () => { if (e.scrollTop) e.scrollTop = 0; }); }
+    window.addEventListener('resize', place); window.addEventListener('orientationchange', () => setTimeout(place, 250));
+    if (vv) { vv.addEventListener('resize', place); vv.addEventListener('scroll', place); }
+    document.addEventListener('focusin', () => setTimeout(place, 60));
+    document.addEventListener('focusout', () => setTimeout(place, 120));
+    // fin d'appel / changement d'onglet : on recale tout (aucun reste d'appel ne doit bloquer la conversation)
+    window.addEventListener('watine:call-end', () => { stick = true; place(); setTimeout(place, 300); });
+    window.addEventListener('pageshow', place);
+    new MutationObserver(() => place()).observe(document.body, { attributes: true, attributeFilter: ['data-tab'] });
   })();
 
   window.WA = { sendMessage, openRoomById: (id) => { const r = (S.rooms || []).find((x) => Number(x.id) === Number(id)); if (r) openRoom(r); return !!r; }, get S() { return S; }, api, t, toast, el, avatar, errText, compressImage, openProfile: () => openProfile().catch(() => {}), setLang, toggleTheme, startDm, logout };

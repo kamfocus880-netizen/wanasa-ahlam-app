@@ -22,10 +22,12 @@
     answeredElsewhere: { fr: 'Répondu sur un autre appareil', ar: 'تم الرد من جهاز آخر' }, group: { fr: 'de groupe', ar: 'جماعية' },
     missed: { fr: 'manqué', ar: 'فائتة' }, refused: { fr: 'refusé', ar: 'مرفوضة' }, occupied: { fr: 'occupé', ar: 'مشغول' }, outNoAnswer: { fr: 'pas de réponse', ar: 'لا رد' },
     soundOn: { fr: 'Sons activés', ar: 'الأصوات مفعّلة' },
+    voice: { fr: 'Voix', ar: 'الصوت' }, voiceTitle: { fr: 'Changer ma voix', ar: 'تغيير صوتي' }, voiceHint: { fr: 'Votre voix est transformée en direct pour tout l’appel', ar: 'يتغيّر صوتك مباشرة لكل من في المكالمة' }, close: { fr: 'Fermer', ar: 'إغلاق' }, noVoiceFx: { fr: 'Effet de voix indisponible sur cet appareil', ar: 'تأثير الصوت غير متاح على هذا الجهاز' },
   };
   const P = (k) => (TX[k] && (TX[k][lang()] || TX[k].fr)) || k;
   const toast = (m) => { try { WA().toast(m); } catch { /* */ } };
   const ICONS = {
+    voiceFx: '<path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z"/><path d="M19 11a7 7 0 0 1-14 0"/><path d="M12 18v3"/><path d="M20.5 3.5l.6 1.4 1.4.6-1.4.6-.6 1.4-.6-1.4-1.4-.6 1.4-.6z"/><path d="M3.5 2.5l.5 1 1 .5-1 .5-.5 1-.5-1-1-.5 1-.5z"/>',
     phone: '<path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z"/>',
     hangup: '<path d="M10.7 13.3a16 16 0 0 0 2.6 2l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2v3a2 2 0 0 1-2.2 2A19.8 19.8 0 0 1 5.3 13.6" transform="rotate(135 12 12)"/><path d="M8.6 10.6a19.6 19.6 0 0 1-1.9-3.9 2 2 0 0 1 .5-2.1L8.5 3.3" transform="rotate(135 12 12)"/>',
     video: '<path d="m16 13 5.2 3.5a.5.5 0 0 0 .8-.4V7.9a.5.5 0 0 0-.8-.4L16 11"/><rect x="2" y="6" width="14" height="12" rx="2"/>',
@@ -103,7 +105,7 @@
   function send(to, data) { if (socket && C) socket.emit('call:signal', { id: C.id, to, data }); }
   function addLocalTracks(pr) {
     if (pr.tracksAdded || !C || !C.local) return; pr.tracksAdded = true;
-    for (const t of C.local.getTracks()) pr.pc.addTrack(t, C.local);
+    for (const t of C.local.getTracks()) pr.pc.addTrack(t.kind === 'audio' && C.fx ? C.fx.proc.track : t, C.local);
   }
   function makePeer(info, initiator) {
     let pr = C.peers.get(info.sid); if (pr) return pr;
@@ -141,7 +143,7 @@
 
   // ---------- cycle de vie ----------
   function newCall(summary, local, mode) {
-    return { id: summary.id, roomId: summary.roomId, video: !!summary.video, summary, local, mode, peers: new Map(), self: null, facing: 'user', mic: true, cam: !!(local && local.getVideoTracks().length), speaker: true, min: false, startedAt: Date.now(), answeredAt: summary.answeredAt ? Date.parse(summary.answeredAt) : null, connectedAt: null, timer: null };
+    return { id: summary.id, roomId: summary.roomId, video: !!summary.video, summary, local, mode, peers: new Map(), voice: 'normal', fx: null, self: null, facing: 'user', mic: true, cam: !!(local && local.getVideoTracks().length), speaker: true, min: false, startedAt: Date.now(), answeredAt: summary.answeredAt ? Date.parse(summary.answeredAt) : null, connectedAt: null, timer: null };
   }
   async function start(room, video) {
     Snd.unlock();
@@ -206,6 +208,7 @@
     if (C) {
       for (const pr of C.peers.values()) freePeer(pr);
       if (C.selfEl) { C.selfEl.srcObject = null; C.selfEl.remove(); }
+      stopVoiceFx(false);
       if (C.local) C.local.getTracks().forEach((t) => t.stop());
       clearInterval(C.timer);
     }
@@ -216,7 +219,7 @@
 
   // ---------- commandes ----------
   function broadcastMedia() { if (C && socket) socket.emit('call:media', { id: C.id, mic: C.mic, cam: C.cam }); }
-  function toggleMic() { if (!C) return; C.mic = !C.mic; C.local.getAudioTracks().forEach((t) => { t.enabled = C.mic; }); broadcastMedia(); render(); }
+  function toggleMic() { if (!C) return; C.mic = !C.mic; C.local.getAudioTracks().forEach((t) => { t.enabled = C.mic; }); if (C.fx) C.fx.proc.track.enabled = C.mic; broadcastMedia(); render(); }
   async function toggleCam() {
     if (!C) return;
     const vt = C.local.getVideoTracks()[0];
@@ -261,6 +264,60 @@
   }
   function minimize() { if (!C) return; C.min = true; render(); }
   function restore() { if (!C) return; C.min = false; render(); }
+  // ---------- changeur de voix pendant l'appel (voice-fx.js, 8 voix, temps réel) ----------
+  let voiceOpen = false;
+  const VFX = () => window.VoiceFX || null;
+  function audioSenders() {
+    const out = []; if (!C) return out;
+    for (const pr of C.peers.values()) {
+      try { for (const tr of pr.pc.getTransceivers()) { const s = tr.sender; const k = (s.track && s.track.kind) || (tr.receiver && tr.receiver.track && tr.receiver.track.kind); if (k === 'audio' && s.track) out.push(s); } } catch { /* */ }
+    }
+    return out;
+  }
+  function swapAudio(to) { for (const s of audioSenders()) if (s.track !== to) s.replaceTrack(to).catch(() => {}); }
+  function stopVoiceFx(restore) {
+    if (!C || !C.fx) return;
+    const f = C.fx; C.fx = null;
+    const raw = C.local && C.local.getAudioTracks()[0];
+    if (restore && raw && raw.readyState === 'live') { raw.enabled = C.mic; swapAudio(raw); }
+    try { f.proc.dispose(); } catch { /* */ }
+  }
+  function setCallVoice(id) {
+    if (!C) return; const V = VFX();
+    if (!V || !V.IDS.includes(id)) id = 'normal';
+    C.voice = id;
+    if (id === 'normal') { stopVoiceFx(true); render(); return; }
+    const raw = C.local && C.local.getAudioTracks()[0]; if (!raw) { C.voice = 'normal'; render(); return; }
+    if (C.fx && C.fx.proc.id === id) { render(); return; }
+    const proc = V.createLiveProcessor(raw, id);
+    if (!proc || !proc.track) { toast(P('noVoiceFx')); C.voice = 'normal'; stopVoiceFx(true); render(); return; }
+    proc.track.enabled = C.mic;
+    const old = C.fx; C.fx = { proc };
+    swapAudio(proc.track);
+    if (old) { try { old.proc.dispose(); } catch { /* */ } }
+    render();
+  }
+  function voiceSheet() {
+    const V = VFX(); const sheet = el('div', 'call-voice-sheet'); sheet.setAttribute('role', 'dialog');
+    const card = el('div', 'call-voice-card');
+    const h = el('h3', '', '🎙️ ' + P('voiceTitle')); const hint = el('p', 'call-voice-hint', P('voiceHint'));
+    const grid = el('div', 'call-voice-grid');
+    for (const p of V.PRESETS) {
+      const b = el('button', 'call-voice-chip' + ((C.voice || 'normal') === p.id ? ' on' : '')); b.type = 'button'; b.dataset.voice = p.id;
+      b.append(el('span', 'cv-ico', p.icon), el('span', 'cv-name', lang() === 'ar' ? p.ar : p.fr));
+      b.setAttribute('aria-pressed', (C.voice || 'normal') === p.id ? 'true' : 'false');
+      b.addEventListener('click', (e) => { e.stopPropagation(); voiceOpen = false; setCallVoice(p.id); });
+      grid.appendChild(b);
+    }
+    const x = el('button', 'btn ghost call-voice-close', P('close')); x.type = 'button';
+    x.addEventListener('click', () => { voiceOpen = false; render(); });
+    card.append(h, hint, grid, x); sheet.appendChild(card);
+    sheet.addEventListener('click', (e) => { if (e.target === sheet) { voiceOpen = false; render(); } });
+    return sheet;
+  }
+  function toggleVoiceSheet() { if (!C) return; if (!VFX()) return toast(P('noVoiceFx')); voiceOpen = !voiceOpen; render(); }
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && voiceOpen) { voiceOpen = false; render(); } });
+
   function openAdd() {
     if (!C) return;
     const inCall = new Set((C.summary.parts || []).filter((p) => p.state === 'joined' || p.state === 'ringing').map((p) => p.uid));
@@ -281,7 +338,10 @@
 
   // ---------- interface ----------
   function open() { ensureUI(); ui.hidden = false; document.body.classList.add('in-call'); }
-  function hide() { if (ui) { ui.hidden = true; ui.textContent = ''; } if (bubble) bubble.hidden = true; document.body.classList.remove('in-call'); try { if (navigator.clearAppBadge) navigator.clearAppBadge().catch(() => {}); } catch { /* */ } }
+  function hide() { if (ui) { ui.hidden = true; ui.textContent = ''; } if (bubble) bubble.hidden = true; document.body.classList.remove('in-call'); voiceOpen = false;
+    // plus aucun reste d'appel : pas de focus piégé dans l'écran d'appel, la conversation est recalée (voir app.js)
+    try { if (document.activeElement && ui && ui.contains(document.activeElement)) document.activeElement.blur(); } catch { /* */ }
+    try { window.dispatchEvent(new CustomEvent('watine:call-end')); } catch { /* */ } try { if (navigator.clearAppBadge) navigator.clearAppBadge().catch(() => {}); } catch { /* */ } }
   function ensureUI() {
     if (!ui) { ui = el('div', 'call-ui'); ui.id = 'callUI'; ui.hidden = true; ui.setAttribute('role', 'dialog'); ui.setAttribute('aria-modal', 'true'); document.body.appendChild(ui); }
     if (!bubble) {
@@ -407,10 +467,12 @@
       btn('cam', C.cam ? 'video' : 'videoOff', P('cam'), C.cam, toggleCam),
     );
     if (C.cam) bar.append(btn('flip', 'flip', P('flip'), false, flip));
+    if (VFX() && C.local && C.local.getAudioTracks().length) { const vb = btn('voice', 'voiceFx', P('voice'), (C.voice || 'normal') !== 'normal', toggleVoiceSheet); const cur = VFX().get(C.voice || 'normal'); if ((C.voice || 'normal') !== 'normal') vb.firstChild.appendChild(el('span', 'cv-badge', cur.icon)); bar.append(vb); }
     bar.append(btn('speaker', C.speaker ? 'speaker' : 'speakerLow', C.speaker ? P('speaker') : P('earpiece'), C.speaker, toggleSpeaker));
     if (C.mode === 'active') bar.append(btn('add', 'userPlus', P('add'), false, openAdd));
     bar.append(btn('end', 'hangup', C.mode === 'outgoing' ? P('cancel') : P('end'), false, hangup));
     ui.appendChild(bar);
+    if (voiceOpen && VFX()) ui.appendChild(voiceSheet());
   }
   function otherUsers() {
     if (!C) return [];
@@ -497,5 +559,5 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bindHeader); else bindHeader();
   // Ouverture depuis une notification d'appel (?call=ID) : on redemande l'état au serveur.
   function checkPending() { if (socket && socket.connected) socket.emit('call:pending', {}, (r) => { const list = (r && r.calls) || []; if (!C && list[0]) showIncoming(list[0]); }); }
-  window.WatineCalls = { start, accept, decline, hangup, logText, logNode, checkPending, Snd, fmtDur, get current() { return C; }, get incoming() { return incoming; } };
+  window.WatineCalls = { start, accept, decline, hangup, logText, logNode, checkPending, Snd, fmtDur, setVoice: setCallVoice, get current() { return C; }, get incoming() { return incoming; } };
 })();
