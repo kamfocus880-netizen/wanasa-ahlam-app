@@ -150,7 +150,7 @@ describe('Client — vocaux, aperçu avant envoi, lecteurs', () => {
     for (const k of ['media', 'audio', 'doc']) expect(html).toContain('data-pick="' + k + '"');
     const compHtml = html.slice(html.indexOf('id="composer"'), html.indexOf('id="cannotPost"')); expect(compHtml).not.toMatch(/[📎🎤➤]/); expect(cm).toContain("['#attachBtn', 'clip'], ['#micBtn', 'mic'], ['#sendBtn', 'send']");
     expect(html.indexOf('/app.js')).toBeLessThan(html.indexOf('/chat-media.js'));
-    const sw = read('public/sw.js'); expect(sw).toMatch(/watine-v1[4-7]/); expect(sw).toContain('/chat-media.js');
+    const sw = read('public/sw.js'); expect(sw).toMatch(/watine-v1[4-8]/); expect(sw).toContain('/chat-media.js');
   });
   it('CSP : blob: autorisé pour img-src et media-src (aperçus locaux), connexion du micro', () => {
     const src = read('src/app.js'); const csp = src.slice(src.indexOf('const CSP = ['), src.indexOf("].join('; ')"));
@@ -161,10 +161,10 @@ describe('Client — vocaux, aperçu avant envoi, lecteurs', () => {
 
 describe('Interface élégante : navigation en verre dépoli, règle de masquage intacte', () => {
   const css = read('public/style.css');
-  it('wnav : blur(18px), pilule active animée, et masquée dans une conversation ouverte sur mobile', () => {
+  it('wnav : blur(18px), pilule active animée, et toujours visible dans une conversation ouverte sur mobile', () => {
     expect(css).toMatch(/\.wnav \{[^}]*backdrop-filter: blur\(18px\)/);
     expect(css).toMatch(/\.wnav button\.active \{[^}]*animation: navPill/);
-    expect(css).toMatch(/body\[data-tab="messages"\]\.in-chat-open \.wnav \{ display: none; \}/);
+    expect(css).toMatch(/body\[data-tab="messages"\]\.in-chat-open \.wnav,\s*body\.in-chat-open \.wnav \{ display: flex; \}/);
     for (const s of ['.send-preview {', '.rec-bar {', '.vplayer {', '.att-doc {', '.attach-sheet {', '.user-chip:has(.dot.on) .avatar', '.composer .send {']) expect(css).toContain(s);
   });
   it('les boutons du Live et les 3 comptes restent intacts', () => {

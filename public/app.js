@@ -657,6 +657,35 @@
     $('#messages').addEventListener('scroll', (e) => { if (e.target.scrollTop < 40 && S.hasMore && !S.loadingOlder) { S.loadingOlder = true; loadOlder().finally(() => (S.loadingOlder = false)); } });
   }
 
+  // ---------- messagerie mobile : hauteur de la barre de navigation + clavier (visualViewport) ----------
+  (() => {
+    const root = document.documentElement;
+    const nav = document.querySelector('.wnav');
+    const measureNav = () => { if (nav && nav.offsetHeight) root.style.setProperty('--wnav-h', nav.offsetHeight + 'px'); };
+    measureNav();
+    if (nav && window.ResizeObserver) new ResizeObserver(measureNav).observe(nav);
+    window.addEventListener('resize', measureNav);
+    const vv = window.visualViewport;
+    if (!vv) return;
+    let base = Math.max(window.innerHeight, vv.height);
+    const sync = () => {
+      const layoutH = window.innerHeight;
+      // hauteur visible réelle (barres du navigateur comprises)
+      root.style.setProperty('--wa-vh', Math.round(Math.min(layoutH, vv.height + vv.offsetTop)) + 'px');
+      base = Math.max(base, layoutH);
+      if (layoutH > base - 40 && vv.height > base - 40) base = Math.max(layoutH, vv.height);
+      const kb = Math.max(0, Math.round(layoutH - vv.height - vv.offsetTop));
+      const open = kb > 120 || (layoutH < base - 120);
+      root.style.setProperty('--wa-kb', kb + 'px');
+      document.body.classList.toggle('kb-open', open && !!document.activeElement && /^(TEXTAREA|INPUT)$/.test(document.activeElement.tagName));
+      if (document.body.classList.contains('kb-open')) { const box = document.querySelector('#messages'); if (box) box.scrollTop = box.scrollHeight; }
+    };
+    vv.addEventListener('resize', sync); vv.addEventListener('scroll', sync);
+    document.addEventListener('focusin', () => setTimeout(sync, 60));
+    document.addEventListener('focusout', () => setTimeout(sync, 120));
+    sync();
+  })();
+
   window.WA = { sendMessage, openRoomById: (id) => { const r = (S.rooms || []).find((x) => Number(x.id) === Number(id)); if (r) openRoom(r); return !!r; }, get S() { return S; }, api, t, toast, el, avatar, errText, compressImage, openProfile: () => openProfile().catch(() => {}), setLang, toggleTheme, startDm, logout };
 
   async function boot() {

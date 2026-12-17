@@ -1003,3 +1003,23 @@ body.in-call { overflow: hidden; }
 .toast { pointer-events: none; }
 body.in-call .toast { bottom: auto; top: calc(max(14px, env(safe-area-inset-top)) + 64px); background: rgba(18, 12, 24, .8); color: var(--call-ink); border: 1px solid rgba(245,199,126,.35); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
 .call-ui.video .call-grid[data-n="1"] .call-tag { bottom: auto; top: calc(max(14px, env(safe-area-inset-top)) + 56px); }
+
+/* ===================== Messagerie mobile : barre de navigation TOUJOURS visible, barre de saisie juste au-dessus ===================== */
+:root { --wa-kb: 0px; --wa-nav-gap: 10px; }
+@media (max-width: 859px) {
+  /* La barre du bas n'est plus masquée quand une conversation est ouverte */
+  body[data-tab="messages"].in-chat-open .wnav,
+  body.in-chat-open .wnav { display: flex; }
+  /* Conversation dans la même zone que la liste (au-dessus de la navigation), plus en plein écran par-dessus */
+  body[data-tab="messages"] #main,
+  body[data-tab="messages"] #main.in-chat {
+    position: relative; inset: auto; z-index: auto;
+    height: calc(var(--wa-vh, 100dvh) - var(--wa-kb, 0px) - var(--wnav-h, 72px) - max(12px, calc(env(safe-area-inset-bottom) + 6px)) - var(--wa-nav-gap));
+  }
+  body[data-tab="messages"] #main.in-chat .composer { margin-bottom: .35rem; }
+  body[data-tab="messages"] #main.in-chat .chat-head { padding-top: max(.5rem, env(safe-area-inset-top)); }
+  /* Clavier ouvert : la navigation passe sous le clavier, la saisie reste juste au-dessus du clavier */
+  body.kb-open .wnav { visibility: hidden; }
+  body.kb-open[data-tab="messages"] #main,
+  body.kb-open[data-tab="messages"] #main.in-chat { height: calc(var(--wa-vh, 100dvh) - 6px); }
+}
