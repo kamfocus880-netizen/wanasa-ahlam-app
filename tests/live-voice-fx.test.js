@@ -133,8 +133,31 @@ describe('Interface : panneau Effets du Live (Image / Voix) et changeur de voix 
     expect(cm.indexOf('applyVoice(item, voicePref)')).toBeLessThan(cm.indexOf("const s = $('#pvSend'); if (s) s.click();"));
   });
   it('scripts chargés et mis en cache (SW v18), styles présents', () => {
-    expect(sw).toContain("const CACHE = 'watine-v20'"); expect(sw).toContain("'/voice-fx.js'"); expect(sw).toContain("'/live-fx.js'");
+    expect(sw).toContain("const CACHE = 'watine-v21'"); expect(sw).toContain("'/voice-fx.js'"); expect(sw).toContain("'/live-fx.js'");
     expect(html.indexOf('/voice-fx.js')).toBeLessThan(html.indexOf('/chat-media.js')); expect(html).toContain('src="/live-fx.js"');
     for (const s of ['.lr-fx-panel {', '.fx-chip.on .fx-swatch', '.pv-voice-chip.on', '.rec-voice {', '.lr-fx.fx-on .fx-dot']) expect(css).toContain(s);
+  });
+});
+
+describe('Live — voix des participants qui rejoignent (relais audio PCM, autoplay, micro)', () => {
+  it('serveur : live:audio relaie les trames PCM aux membres du salon (volatile, taille bornée)', () => {
+    const srv = read('src/watine.js');
+    expect(srv).toContain("socket.on('live:audio'");
+    expect(srv).toContain('buf.length > 32768');
+    expect(srv).toContain(".volatile.emit('live:audio'");
+  });
+
+  it('client : salon.js charge /api/ice via window.WA, accumule les pistes, gère le déblocage autoplay et le relais audio temps réel', () => {
+    const sal = read('public/salon.js');
+    expect(sal).not.toContain('WA().api');
+    expect(sal).toContain('window.WA && window.WA.api');
+    expect(sal).toContain('function startAudioRelay()');
+    expect(sal).toContain('function onRelayAudio(');
+    expect(sal).toContain('function unlockAudio()');
+    expect(sal).toContain('tile-unmute');
+    expect(sal).toContain('t.rtcStream');
+    expect(sal).toContain('if (!curTrack || !curTrack.enabled');
+    const fx = read('public/live-fx.js');
+    expect(fx).toContain('window.Salon.refreshRelayAudio()');
   });
 });

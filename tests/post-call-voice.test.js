@@ -196,7 +196,7 @@ describe('Messagerie mobile : barre de saisie toujours visible au-dessus de la n
     expect(blk).toContain("'--wa-main-bottom'"); expect(blk).toContain("bottom = kb + 6");
     expect(blk).toContain("'watine:call-end'"); expect(blk).toMatch(/\['#main', '#chat'\]/);
   });
-  it('service worker v19', () => { expect(read('public/sw.js')).toContain("const CACHE = 'watine-v20'"); });
+  it('service worker v19', () => { expect(read('public/sw.js')).toContain("const CACHE = 'watine-v21'"); });
 });
 
 describe('Appels fiables : statut honnête, anti-double-clic, relais média autorisé, écouteurs synchrones', () => {

@@ -55,6 +55,7 @@
     const st = S(); if (!st || !st.stream) return;
     try { if (from && st.stream.getAudioTracks().includes(from)) st.stream.removeTrack(from); if (!st.stream.getAudioTracks().includes(to)) st.stream.addTrack(to); } catch { /* */ }
     for (const s of senders('audio')) s.replaceTrack(to).catch(() => {});
+    if (window.Salon && window.Salon.refreshRelayAudio) window.Salon.refreshRelayAudio();
   }
   function stopVoice(restore) {
     if (!fx) return;

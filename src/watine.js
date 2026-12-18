@@ -386,6 +386,16 @@ function attachWatine(ctx) {
       if (!frameLimiter.hit(sid).ok) return;
       socket.to('live:' + l.id).volatile.emit('live:frame', { id: l.id, sid, img: data.img });
     });
+    // Relais audio PCM de secours autorisé (quand WebRTC P2P est bloqué par NAT mobile) : 32 Ko max/trame, volatile.
+    socket.on('live:audio', (data) => {
+      const l = liveOf(data && data.id); const m = l && l.members.get(sid);
+      if (!m || !m.cam || !data || !data.pcm) return;
+      const buf = Buffer.isBuffer(data.pcm) ? data.pcm : (data.pcm instanceof Uint8Array || data.pcm instanceof ArrayBuffer ? Buffer.from(data.pcm) : null);
+      if (!buf || !buf.length || buf.length > 32768) return;
+      const sr = Math.max(8000, Math.min(48000, Number(data.sr) || 16000));
+      socket.to('live:' + l.id).volatile.emit('live:audio', { id: l.id, sid, pcm: buf, sr });
+    });
+
     socket.on('live:need-relay', (data) => {
       const l = liveOf(data && data.id);
       if (!l || !l.members.has(sid) || !l.members.has(String(data.sid || ''))) return;

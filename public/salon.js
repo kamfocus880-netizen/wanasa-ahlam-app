@@ -7,7 +7,7 @@
   const W = () => window.WatineShell;
   const T = (k) => W().T(k);
   const ICE = { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302', 'stun:stun.cloudflare.com:3478', 'stun:global.stun.twilio.com:3478'] }] };
-  document.addEventListener('watine:enter', () => { try { WA().api('GET', '/api/ice').then((r) => { if (r && Array.isArray(r.iceServers) && r.iceServers.length) ICE.iceServers = r.iceServers; }).catch(() => {}); } catch { /* */ } });
+  document.addEventListener('watine:enter', () => { try { if (window.WA && window.WA.api) window.WA.api('GET', '/api/ice').then((r) => { if (r && Array.isArray(r.iceServers) && r.iceServers.length) ICE.iceServers = r.iceServers; }).catch(() => {}); } catch { /* */ } });
   const RELAY_AFTER_MS = 3500;
   let socket = null;
   let R = null; // salon courant
@@ -16,7 +16,7 @@
   function tileFor(sid) {
     if (R.tiles.has(sid)) return R.tiles.get(sid);
     const m = R.members.get(sid) || { user: { pseudo: '…' } };
-    const t = { sid, box: el('div', 'tile'), video: el('video'), img: el('img', 'relay'), name: el('div', 'tile-name'), lie: el('div', 'tile-lie'), relayAt: 0, lastTime: -1, lastCheck: 0, rtc: false };
+    const t = { sid, box: el('div', 'tile'), video: el('video'), img: el('img', 'relay'), name: el('div', 'tile-name'), lie: el('div', 'tile-lie'), unmuteBtn: null, rtcStream: null, autoplayMuted: false, relayAt: 0, relayAudioAt: 0, relayAudioRx: 0, nextPlayTime: 0, lastTime: -1, lastCheck: 0, rtc: false };
     t.video.playsInline = true; t.video.autoplay = true; t.video.muted = sid === R.self;
     t.video.setAttribute('playsinline', ''); t.video.setAttribute('webkit-playsinline', ''); t.video.setAttribute('autoplay', '');
     if (sid === R.self) t.video.setAttribute('muted', '');
@@ -29,6 +29,10 @@
     if (sid !== R.self) {
       const g = el('button', 'tile-gift', '🎁'); g.type = 'button'; g.title = T('gifts');
       g.addEventListener('click', () => sendGift(sid)); t.box.appendChild(g);
+      const um = el('button', 'tile-unmute', '🔇 ' + (W() && W().pick ? W().pick({ fr: 'Activer le son', ar: 'تشغيل الصوت' }) : 'Son'));
+      um.type = 'button'; um.hidden = true;
+      um.addEventListener('click', (e) => { e.stopPropagation(); unlockAudio(); });
+      t.unmuteBtn = um; t.box.appendChild(um);
     } else t.box.classList.add('self');
     if (m.host) t.box.classList.add('host');
     decorate(t, m);
@@ -74,7 +78,7 @@
       if (data.sdp && data.sdp.type === 'offer') {
         if (pc) pc.close();
         pc = newPc(key, from); R.recv.set(from, pc);
-        pc.ontrack = (e) => attachStream(from, e.streams[0] || new MediaStream([e.track]));
+        pc.ontrack = (e) => attachTrack(from, e.track, e.streams && e.streams[0]);
         await pc.setRemoteDescription(data.sdp); await flushQ(pc);
         const ans = await pc.createAnswer(); await pc.setLocalDescription(ans);
         socket.emit('rtc', { to: from, key, data: { sdp: pc.localDescription } });
@@ -87,15 +91,52 @@
       else if (data.candidate) { if (pc.remoteDescription) await pc.addIceCandidate(data.candidate).catch(() => {}); else pc._q.push(data.candidate); }
     }
   }
-  function attachStream(sid, stream) {
-    if (!R) return;
-    const t = tileFor(sid);
-    if (t.video.srcObject !== stream) t.video.srcObject = stream;
-    t.video.muted = false;
-    t.video.play().catch(() => { t.video.muted = true; t.video.play().catch(() => {}); });
+  // ---------- Audio Live : déblocage autoplay + relais audio PCM de secours ----------
+  let audioOutCtx = null;
+  function unlockAudio() {
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) {
+        if (!audioOutCtx || audioOutCtx.state === 'closed') audioOutCtx = new AC();
+        if (audioOutCtx.state === 'suspended') audioOutCtx.resume().catch(() => {});
+      }
+    } catch { /* */ }
+    if (!R) return audioOutCtx;
+    for (const [sid, t] of R.tiles) {
+      if (sid === R.self) continue;
+      if (t.autoplayMuted || t.video.muted) {
+        t.video.muted = false;
+        t.video.play().then(() => {
+          t.autoplayMuted = false;
+          if (t.unmuteBtn) t.unmuteBtn.hidden = true;
+        }).catch(() => {});
+      }
+    }
+    return audioOutCtx;
   }
 
-  // Surveillance : si la vidéo WebRTC d'une caméra ne progresse pas, on demande le relais d'images.
+  function attachTrack(sid, track, stream) {
+    if (!R) return;
+    const t = tileFor(sid);
+    if (!t.rtcStream) t.rtcStream = new MediaStream();
+    if (stream && stream.getTracks) {
+      for (const tr of stream.getTracks()) if (!t.rtcStream.getTracks().includes(tr)) t.rtcStream.addTrack(tr);
+    }
+    if (track && !t.rtcStream.getTracks().includes(track)) t.rtcStream.addTrack(track);
+    if (t.video.srcObject !== t.rtcStream) t.video.srcObject = t.rtcStream;
+    t.video.muted = false;
+    t.video.play().then(() => {
+      t.autoplayMuted = false;
+      if (t.unmuteBtn) t.unmuteBtn.hidden = true;
+    }).catch(() => {
+      t.autoplayMuted = true;
+      t.video.muted = true;
+      if (t.unmuteBtn) t.unmuteBtn.hidden = false;
+      t.video.play().catch(() => {});
+    });
+  }
+
+  // Surveillance : si la vidéo WebRTC d'une caméra ne progresse pas, on demande le relais vidéo + audio.
   function watchdog() {
     if (!R) return;
     const now = performance.now();
@@ -106,8 +147,8 @@
       const moving = v.videoWidth > 0 && v.currentTime !== t.lastTime && !v.paused;
       t.lastTime = v.currentTime;
       t.rtc = moving;
-      const relayFresh = now - t.relayAt < 1500;
-      t.img.hidden = moving || !relayFresh;
+      const relayFresh = (now - t.relayAt < 1800) || (now - t.relayAudioAt < 1800);
+      t.img.hidden = moving || (now - t.relayAt >= 1800);
       t.status.textContent = moving || relayFresh ? '' : T('connecting');
       t.box.classList.toggle('via-relay', !moving && relayFresh);
       if (!moving && !relayFresh && now - (R.joinedAt.get('cam:' + sid) || R.joinedAt.get(sid) || 0) > RELAY_AFTER_MS && now - (t.askedAt || 0) > 4000) {
@@ -115,10 +156,87 @@
       }
     }
   }
-  // Envoi d'images JPEG (~8 i/s) quand un participant ne reçoit pas le flux WebRTC.
+
+  function stopAudioRelay() {
+    if (!R || !R.audioRelay) return;
+    const a = R.audioRelay; R.audioRelay = null;
+    try { if (a.proc) { a.proc.onaudioprocess = null; a.proc.disconnect(); } } catch { /* */ }
+    try { if (a.src) a.src.disconnect(); } catch { /* */ }
+    try { if (a.zero) a.zero.disconnect(); } catch { /* */ }
+    try { if (a.ctx) a.ctx.close(); } catch { /* */ }
+  }
+  function startAudioRelay() {
+    if (!R || !R.stream || R.audioRelay) return;
+    const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+    const track = R.stream.getAudioTracks()[0]; if (!track) return;
+    try {
+      let ctx; try { ctx = new AC({ sampleRate: 16000 }); } catch { ctx = new AC(); }
+      if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+      const src = ctx.createMediaStreamSource(new MediaStream([track]));
+      const proc = ctx.createScriptProcessor(2048, 1, 1);
+      const zero = ctx.createGain(); zero.gain.value = 0;
+      const sr = ctx.sampleRate || 16000;
+      const step = sr >= 32000 ? Math.round(sr / 16000) : 1;
+      const outSr = Math.round(sr / step);
+      proc.onaudioprocess = (ev) => {
+        if (!R || !R.stream || !socket || !socket.connected) return;
+        const curTrack = R.stream.getAudioTracks()[0];
+        if (!curTrack || !curTrack.enabled || curTrack.readyState !== 'live') return;
+        const inp = ev.inputBuffer.getChannelData(0);
+        const len = Math.floor(inp.length / step);
+        const pcm = new Int16Array(len);
+        for (let i = 0; i < len; i++) {
+          const v = Math.max(-1, Math.min(1, inp[i * step]));
+          pcm[i] = v < 0 ? v * 32768 : v * 32767;
+        }
+        socket.emit('live:audio', { id: R.id, pcm: pcm.buffer, sr: outSr });
+      };
+      src.connect(proc); proc.connect(zero); zero.connect(ctx.destination);
+      R.audioRelay = { ctx, src, proc, zero, track };
+    } catch { /* pas d'AudioContext */ }
+  }
+  function refreshRelayAudio() {
+    if (!R || !R.stream || !R.audioRelay) return;
+    const track = R.stream.getAudioTracks()[0];
+    if (!track || track === R.audioRelay.track) return;
+    try { if (R.audioRelay.src) R.audioRelay.src.disconnect(); } catch { /* */ }
+    try {
+      R.audioRelay.src = R.audioRelay.ctx.createMediaStreamSource(new MediaStream([track]));
+      R.audioRelay.src.connect(R.audioRelay.proc);
+      R.audioRelay.track = track;
+    } catch { /* */ }
+  }
+  function onRelayAudio({ id, sid, pcm, sr }) {
+    if (!R || R.id !== id || sid === R.self || !pcm) return;
+    const m = R.members.get(sid); if (!m || !m.cam) return;
+    const t = tileFor(sid);
+    if (t.rtc) return; // WebRTC direct déjà actif : pas de double son
+    t.relayAudioAt = performance.now();
+    t.relayAudioRx = (t.relayAudioRx || 0) + 1;
+    const ctx = unlockAudio(); if (!ctx) return;
+    try {
+      const bytes = pcm instanceof ArrayBuffer ? pcm : (pcm.buffer ? pcm.buffer.slice(pcm.byteOffset, pcm.byteOffset + pcm.byteLength) : null);
+      if (!bytes || bytes.byteLength < 2) return;
+      const samples = new Int16Array(bytes);
+      const rate = Math.max(8000, Math.min(48000, Number(sr) || 16000));
+      const ab = ctx.createBuffer(1, samples.length, rate);
+      const ch = ab.getChannelData(0);
+      for (let i = 0; i < samples.length; i++) ch[i] = samples[i] / 32768;
+      const src = ctx.createBufferSource(); src.buffer = ab; src.connect(ctx.destination);
+      const now = ctx.currentTime;
+      if (!t.nextPlayTime || t.nextPlayTime < now || t.nextPlayTime > now + 0.35) t.nextPlayTime = now + 0.04;
+      src.start(t.nextPlayTime);
+      t.nextPlayTime += ab.duration;
+    } catch { /* */ }
+  }
+
+  // Envoi d'images JPEG (~8 i/s) + audio PCM temps réel quand un participant ne reçoit pas le flux WebRTC.
   function startRelay() {
-    if (!R || !R.stream || R.relayTimer) return;
-    const c = document.createElement('canvas'); const ctx = c.getContext('2d');
+    if (!R || !R.stream) return;
+    startAudioRelay();
+    if (R.relayTimer) return;
+    const c = document.createElement('canvas'); const ctx = c.getContext && c.getContext('2d');
+    if (!ctx) return;
     const v = R.tiles.get(R.self) && R.tiles.get(R.self).video;
     R.relayTimer = setInterval(() => {
       if (!R || !v || v.videoWidth === 0) return;
@@ -149,6 +267,7 @@
   }
   // Ouvre la caméra du Live (une seule demande à la fois) ; résout true si la caméra tourne.
   async function camOn() {
+    unlockAudio();
     if (!R) return false;
     if (R.stream) return true;
     if (R.camBusy) return R.camBusy;
@@ -171,7 +290,7 @@
     stopLie();
     R.stream.getTracks().forEach((t) => t.stop()); R.stream = null;
     for (const pc of R.send.values()) pc.close(); R.send.clear();
-    clearInterval(R.relayTimer); R.relayTimer = null;
+    clearInterval(R.relayTimer); R.relayTimer = null; stopAudioRelay();
     dropTile(R.self);
     socket.emit('live:cam', { id: R.id, on: false });
     syncButtons();
@@ -258,6 +377,7 @@
     $('#lrCamToggle').title = R.stream ? T('camStop') : T('camStart');
     $('#lrCamCta').hidden = !!R.stream;
     for (const id of ['#lrCam', '#lrMic', '#lrLieToggle']) $(id).hidden = !R.stream;
+    if (R.stream) { const a = R.stream.getAudioTracks(); $('#lrMic').textContent = (a.length && a[0].enabled) ? '🎤' : '🔇'; }
     $('#lrEnd').textContent = R.host ? T('end') : T('leave');
   }
   function counters() {
@@ -302,13 +422,14 @@
   function close() {
     if (!R) return;
     stopLie();
-    clearInterval(R.watch); clearInterval(R.relayTimer);
+    clearInterval(R.watch); clearInterval(R.relayTimer); stopAudioRelay();
     if (R.stream) R.stream.getTracks().forEach((t) => t.stop());
     for (const pc of [...R.send.values(), ...R.recv.values()]) pc.close();
     R = null; document.dispatchEvent(new CustomEvent('salon:close')); $('#liveRoom').hidden = true; document.body.classList.remove('no-scroll'); $('#lrGrid').textContent = '';
   }
   let starting = false;
   async function start(title, stake) {
+    unlockAudio();
     if (starting) return;
     starting = true;
     let stream;
@@ -320,6 +441,7 @@
     });
   }
   function join(l) {
+    unlockAudio();
     socket.timeout(10000).emit('live:join', { id: l.id }, (err, r) => {
       if (err || !r || r.error) return W().toast(r && r.error === 'live_full' ? T('liveFull') : W().errMsg(r || { code: 'network' }));
       open(r, !!r.members.find((m) => m.sid === r.self && m.host), null);
@@ -382,6 +504,7 @@
       dropTile(sid);
     });
     s.on('live:need-relay', ({ id }) => { if (R && R.id === id) startRelay(); });
+    s.on('live:audio', onRelayAudio);
     s.on('live:frame', ({ id, sid, img }) => {
       if (!R || R.id !== id) return;
       const m = R.members.get(sid); if (!m || !m.cam) return;
@@ -433,6 +556,7 @@
     const NO_TAP = 'button, a, input, textarea, select, label, dialog, form, .lr-top, .lr-counters, .lr-side, .lr-bottom, .lr-game, .lr-game-picker, .lr-floats, .lr-reacts, .lr-chat, .har-hud, .payback';
     let lastTap = 0;
     $('#liveRoom').addEventListener('click', (e) => {
+      unlockAudio();
       if (!R || e.defaultPrevented || (e.target.closest && e.target.closest(NO_TAP))) return;
       tapHeart(e.clientX, e.clientY);
       const now = Date.now(); if (now - lastTap < 250) return; lastTap = now;
@@ -447,5 +571,5 @@
     ['😂', '😮', '🔥', '👏', '🕵️'].forEach((e) => { const b = el('button', 'react', e); b.type = 'button'; b.addEventListener('click', () => R && socket.emit('live:react', { id: R.id, emoji: e }, () => {})); rx.appendChild(b); });
     window.addEventListener('beforeunload', () => { if (R && socket) socket.emit(R.host ? 'live:end' : 'live:leave', { id: R.id }); });
   }
-  window.Salon = { bind, start, join, close, init, ensureCam: camOn, get state() { return R; }, get socket() { return socket; } };
+  window.Salon = { bind, start, join, close, init, ensureCam: camOn, refreshRelayAudio, unlockAudio, get state() { return R; }, get socket() { return socket; } };
 })();

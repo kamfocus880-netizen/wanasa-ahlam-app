@@ -1057,3 +1057,5 @@ body.in-call .toast { bottom: auto; top: calc(max(14px, env(safe-area-inset-top)
 .call-state-row { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 .call-mode-badge { font-size: .66rem; font-weight: 800; padding: 1px 7px; border-radius: 999px; background: rgba(245,199,126,.2); border: 1px solid rgba(245,199,126,.55); color: var(--call-gold); letter-spacing: .02em; }
 .cbtn:disabled { opacity: .55; cursor: wait; animation: none !important; transform: none !important; }
+
+.tile-unmute { position: absolute; top: 8px; inset-inline-start: 8px; z-index: 4; border: 1px solid rgba(245,199,126,.7); background: rgba(18,12,24,.78); color: #fff8ec; font: inherit; font-size: .74rem; font-weight: 800; padding: 5px 10px; border-radius: 999px; cursor: pointer; backdrop-filter: blur(8px); box-shadow: 0 4px 14px rgba(0,0,0,.35); }

@@ -243,7 +243,7 @@ describe('Interface appels + notifications (fichiers front)', () => {
   const html = read('public/index.html'); const sw = read('public/sw.js'); const js = read('public/calls.js'); const pc = read('public/push-client.js'); const cm = read('public/chat-media.js'); const app = read('public/app.js'); const css = read('public/style.css');
   it('boutons d’appel dans l’en-tête, script chargé et précaché (SW v18)', () => {
     expect(html).toContain('id="callVoiceBtn"'); expect(html).toContain('id="callVideoBtn"'); expect(html).toContain('src="/calls.js"');
-    expect(sw).toContain("const CACHE = 'watine-v20'"); expect(sw).toContain("'/calls.js'");
+    expect(sw).toContain("const CACHE = 'watine-v21'"); expect(sw).toContain("'/calls.js'");
   });
   it('toutes les commandes d’appel présentes', () => {
     for (const s of ['function toggleMic', 'function toggleCam', 'async function flip', 'async function toggleSpeaker', 'function minimize', 'function openAdd', 'function hangup', 'function accept', 'function decline', "Snd.start('ring')", "Snd.start('back')", 'call:rejoin', 'onnegotiationneeded', 'replaceTrack', 'restartIce', 'logNode']) expect(js).toContain(s);
