@@ -196,5 +196,56 @@ describe('Messagerie mobile : barre de saisie toujours visible au-dessus de la n
     expect(blk).toContain("'--wa-main-bottom'"); expect(blk).toContain("bottom = kb + 6");
     expect(blk).toContain("'watine:call-end'"); expect(blk).toMatch(/\['#main', '#chat'\]/);
   });
-  it('service worker v19', () => { expect(read('public/sw.js')).toContain("const CACHE = 'watine-v19'"); });
+  it('service worker v19', () => { expect(read('public/sw.js')).toContain("const CACHE = 'watine-v20'"); });
+});
+
+describe('Appels fiables : statut honnête, anti-double-clic, relais média autorisé, écouteurs synchrones', () => {
+  it('src/app.js enregistre les écouteurs Socket.IO de façon synchrone (aucun await avant calls.onSocket)', () => {
+    const srv = read('src/app.js');
+    const idx = srv.indexOf("io.on('connection'");
+    expect(idx).toBeGreaterThan(0);
+    const line = srv.slice(idx, srv.indexOf('\n', idx));
+    expect(line).not.toContain('async');
+    const body = srv.slice(idx, srv.indexOf("socket.on('msg:send'", idx));
+    expect(body).not.toMatch(/\bawait\s+q\(/);
+  });
+
+  it('statut honnête : affiche « جارٍ الربط… » tant que le média n’est pas connecté, puis le minuteur dès que WebRTC ou le relais connecte', async () => {
+    const env = await activeCall(boot());
+    const C = env.W.current;
+    // Aucun média connecté encore -> pas de faux minuteur
+    expect(C.connectedAt).toBe(null);
+    const stBefore = env.doc.querySelector('.call-state');
+    expect(stBefore && stBefore.textContent).toBe('جارٍ الربط…');
+    // Bascule sur le relais autorisé -> connecté honnêtement + badge مرحّل
+    env.sock.handlers['call:relay-state']({ id: 'c1', from: 'sB', uid: 2, active: true });
+    await tick();
+    expect(C.connectedAt).toBeGreaterThan(0);
+    expect(env.doc.querySelector('.call-mode-badge')?.textContent).toBe('مرحّل');
+    expect(env.doc.querySelector('.call-state')?.textContent).toMatch(/^\d+:\d\d$/);
+    env.W.hangup(); await tick();
+  });
+
+  it('anti-double-clic sur Répondre : un second clic pendant getMedia n’émet pas un deuxième call:accept', async () => {
+    const env = boot();
+    env.sock.reply['call:accept'] = { ok: true, call: callSummary({ answeredAt: new Date().toISOString() }), peers: [], self: 'sA' };
+    env.sock.handlers['call:incoming'](callSummary({ id: 'c77' })); await tick();
+    const p1 = env.W.accept(false);
+    const p2 = env.W.accept(false);
+    await Promise.all([p1, p2]); await tick();
+    const accepts = env.sock.emitted.filter(([ev]) => ev === 'call:accept');
+    expect(accepts.length).toBe(1);
+    env.W.hangup(); await tick();
+  });
+
+  it('relais serveur : call:relay-audio et call:relay-video présents, .call-audios jamais en hidden/display:none, push ?call= prioritaire', () => {
+    const srvCalls = read('src/calls.js');
+    expect(srvCalls).toContain("socket.on('call:relay-audio'");
+    expect(srvCalls).toContain("socket.on('call:relay-video'");
+    expect(srvCalls).toContain("socket.on('call:relay-state'");
+    const cliCalls = read('public/calls.js');
+    expect(cliCalls).not.toContain('audios.hidden = true');
+    const pc = read('public/push-client.js');
+    expect(pc).toContain('if (hasCall) openTarget(location.href)');
+  });
 });

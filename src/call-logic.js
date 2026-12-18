@@ -4,7 +4,7 @@
 const CALL_RING_MS = 45000;      // sonnerie : 45 s puis « pas de réponse »
 const CALL_GRACE_MS = 8000;      // coupure réseau tolérée avant de considérer qu'un participant a raccroché
 const MAX_CALL_PARTS = 4;        // maillage WebRTC : 4 personnes max (3 comptes dans l'app)
-const STUN = ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302', 'stun:global.stun.twilio.com:3478'];
+const STUN = ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302', 'stun:stun.cloudflare.com:3478', 'stun:global.stun.twilio.com:3478'];
 
 function fmtDur(ms) {
   const s = Math.max(0, Math.round((Number(ms) || 0) / 1000));

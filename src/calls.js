@@ -187,12 +187,57 @@ function attachCalls({ io, q, push, roomAccess, emitToRoom, shapeMsg, pub, log =
       socket.to(room(c)).emit('call:media', { id: c.id, uid, sid, mic: p.mic !== false, cam: !!p.cam });
     });
 
+    // Relais média de secours autorisé (WebSocket / Socket.IO sur notre propre serveur) :
+    // utilisé automatiquement si le NAT mobile / pare-feu bloque WebRTC P2P sans TURN.
+    socket.on('call:relay-state', (data) => {
+      const { c, p } = mine(data);
+      if (!c || !p || p.state !== 'joined' || p.sid !== sid) return;
+      const payload = { id: c.id, from: sid, uid, active: !!(data && data.active) };
+      if (data && typeof data.to === 'string') {
+        const target = [...c.parts.values()].find((x) => x.state === 'joined' && x.sid === data.to);
+        if (target) io.to(data.to).emit('call:relay-state', payload);
+      } else {
+        socket.to(room(c)).emit('call:relay-state', payload);
+      }
+    });
+
+    socket.on('call:relay-audio', (data) => {
+      const { c, p } = mine(data);
+      if (!c || !p || p.state !== 'joined' || p.sid !== sid || !data || !data.pcm) return;
+      const buf = Buffer.isBuffer(data.pcm) ? data.pcm : (data.pcm instanceof Uint8Array || data.pcm instanceof ArrayBuffer ? Buffer.from(data.pcm) : null);
+      if (!buf || !buf.length || buf.length > 32768) return;
+      const sr = Math.max(8000, Math.min(48000, Number(data.sr) || 16000));
+      const payload = { id: c.id, from: sid, uid, pcm: buf, sr };
+      if (typeof data.to === 'string') {
+        const target = [...c.parts.values()].find((x) => x.state === 'joined' && x.sid === data.to);
+        if (target) io.to(data.to).volatile.emit('call:relay-audio', payload);
+      } else {
+        socket.to(room(c)).volatile.emit('call:relay-audio', payload);
+      }
+    });
+
+    socket.on('call:relay-video', (data) => {
+      const { c, p } = mine(data);
+      if (!c || !p || p.state !== 'joined' || p.sid !== sid || !data || !data.frame) return;
+      const buf = Buffer.isBuffer(data.frame) ? data.frame : (data.frame instanceof Uint8Array || data.frame instanceof ArrayBuffer ? Buffer.from(data.frame) : null);
+      if (!buf || !buf.length || buf.length > 65536) return;
+      const payload = { id: c.id, from: sid, uid, frame: buf, w: Number(data.w) || 0, h: Number(data.h) || 0 };
+      if (typeof data.to === 'string') {
+        const target = [...c.parts.values()].find((x) => x.state === 'joined' && x.sid === data.to);
+        if (target) io.to(data.to).volatile.emit('call:relay-video', payload);
+      } else {
+        socket.to(room(c)).volatile.emit('call:relay-video', payload);
+      }
+    });
+
     // Appels en cours de sonnerie pour cet utilisateur (ouverture depuis une notification, reconnexion).
+    const pendingForUser = () => [...calls.values()].filter((c) => { const p = c.parts.get(uid); return p && p.state === 'ringing'; }).map(summary);
     socket.on('call:pending', (data, ack) => {
       if (typeof ack !== 'function') return;
-      const list = [...calls.values()].filter((c) => { const p = c.parts.get(uid); return p && p.state === 'ringing'; }).map(summary);
-      ack({ calls: list });
+      ack({ calls: pendingForUser() });
     });
+    // Livraison immédiate si un appel sonne déjà au moment où le téléphone se connecte.
+    for (const c of pendingForUser()) socket.emit('call:incoming', c);
 
     // Reprise après une coupure réseau : le participant revient avec un nouveau socket.
     socket.on('call:rejoin', (data, ack) => {

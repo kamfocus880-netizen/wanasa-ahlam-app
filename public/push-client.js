@@ -147,15 +147,17 @@
   }
 
   async function onEnter() {
+    const hasCall = /[?&]call=/.test(location.search);
+    if (hasCall) openTarget(location.href); // priorité absolue à un appel entrant
     const key = await vapid(); paint();
-    if (!key) return openTarget(location.href);
+    if (!key) return hasCall ? null : openTarget(location.href);
     // Préférence mémorisée : localStorage (cet appareil) + serveur (compte). null = jamais choisi.
     let pref = null; try { const st = await api('GET', '/api/push/status'); pref = st ? st.enabled : null; } catch { /* hors ligne */ }
     if (pref === false && localStorage.getItem('wa_push_on') !== '1') localStorage.setItem('wa_push_off', '1');
     if (pref === true && !localStorage.getItem('wa_push_off')) localStorage.setItem('wa_push_on', '1');
     if (supported() && Notification.permission === 'granted' && !userOff()) await resync(true); // réabonnement silencieux à chaque ouverture
     else { state = 'off'; paint(); if (!userOff()) setTimeout(showBanner, 2500); }
-    openTarget(location.href);
+    if (!hasCall) openTarget(location.href);
   }
   function init() {
     const b = $('#wTopPush');

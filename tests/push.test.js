@@ -154,7 +154,7 @@ describe('Déclencheurs : direct lancé, nouvelle publiée, message envoyé', ()
 describe('Client : service worker v15 + activation', () => {
   it('sw.js : push → showNotification, notificationclick → focus/postMessage ou openWindow', () => {
     const sw = read('public/sw.js');
-    expect(sw).toMatch(/const CACHE = 'watine-v1[5-9]'/); expect(sw).toContain("'/push-client.js'");
+    expect(sw).toMatch(/const CACHE = 'watine-v(?:1[5-9]|20)'/); expect(sw).toContain("'/push-client.js'");
     expect(sw).toContain("self.addEventListener('push'"); expect(sw).toContain('self.registration.showNotification(title, opts)');
     expect(sw).toContain('[120, 60, 120]'); expect(sw).toContain("data: { url: d.url || '/'");
     expect(sw).toContain("self.addEventListener('notificationclick'"); expect(sw).toContain('event.notification.close()');

@@ -22,6 +22,7 @@
     answeredElsewhere: { fr: 'Répondu sur un autre appareil', ar: 'تم الرد من جهاز آخر' }, group: { fr: 'de groupe', ar: 'جماعية' },
     missed: { fr: 'manqué', ar: 'فائتة' }, refused: { fr: 'refusé', ar: 'مرفوضة' }, occupied: { fr: 'occupé', ar: 'مشغول' }, outNoAnswer: { fr: 'pas de réponse', ar: 'لا رد' },
     soundOn: { fr: 'Sons activés', ar: 'الأصوات مفعّلة' },
+    answering: { fr: 'Réponse…', ar: 'جارٍ الرد…' }, relayMode: { fr: 'Relais', ar: 'مرحّل' }, switchingRelay: { fr: 'Relais sécurisé…', ar: 'جارٍ التحويل للمرحّل…' }, connFailed: { fr: 'Connexion impossible', ar: 'تعذر الاتصال' }, retry: { fr: 'Réessayer', ar: 'إعادة المحاولة' },
     voice: { fr: 'Voix', ar: 'الصوت' }, voiceTitle: { fr: 'Changer ma voix', ar: 'تغيير صوتي' }, voiceHint: { fr: 'Votre voix est transformée en direct pour tout l’appel', ar: 'يتغيّر صوتك مباشرة لكل من في المكالمة' }, close: { fr: 'Fermer', ar: 'إغلاق' }, noVoiceFx: { fr: 'Effet de voix indisponible sur cet appareil', ar: 'تأثير الصوت غير متاح على هذا الجهاز' },
   };
   const P = (k) => (TX[k] && (TX[k][lang()] || TX[k].fr)) || k;
@@ -83,11 +84,22 @@
 
   // ---------- état ----------
   let socket = null;
-  let ICE = { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302', 'stun:global.stun.twilio.com:3478'] }] };
+  let ICE = { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302', 'stun:stun.cloudflare.com:3478', 'stun:global.stun.twilio.com:3478'] }] };
+  let iceLoaded = false; let iceProm = null;
   let C = null;        // appel en cours
   let incoming = null; // appel qui sonne
+  let busyStart = false; let busyAccept = false; let accepting = false;
   let ui = null; let bubble = null;
-  async function loadIce() { try { const r = await WA().api('GET', '/api/ice'); if (r && Array.isArray(r.iceServers) && r.iceServers.length) ICE = { iceServers: r.iceServers }; } catch { /* STUN par défaut */ } }
+  function loadIce(maxWaitMs = 0) {
+    if (!iceLoaded && !iceProm) {
+      iceProm = Promise.resolve().then(() => WA().api('GET', '/api/ice')).then((r) => {
+        if (r && Array.isArray(r.iceServers) && r.iceServers.length) ICE = { iceServers: r.iceServers };
+        iceLoaded = true;
+      }).catch(() => {}).finally(() => { iceProm = null; });
+    }
+    if (!maxWaitMs || iceLoaded || !iceProm) return Promise.resolve();
+    return Promise.race([iceProm, new Promise((r) => setTimeout(r, maxWaitMs))]);
+  }
 
   async function getMedia(video, facing) {
     const md = navigator.mediaDevices;
@@ -107,24 +119,221 @@
     if (pr.tracksAdded || !C || !C.local) return; pr.tracksAdded = true;
     for (const t of C.local.getTracks()) pr.pc.addTrack(t.kind === 'audio' && C.fx ? C.fx.proc.track : t, C.local);
   }
+  const isPeerConnected = (pr) => !!(pr && (pr.rtcConnected || pr.relayActive));
+  const isCallConnected = () => !!(C && [...C.peers.values()].some(isPeerConnected));
+  const isRelayMode = () => !!(C && [...C.peers.values()].some((p) => p.relayActive && !p.rtcConnected));
+  function callStatusText() {
+    if (!C) return '';
+    if (C.mode === 'outgoing') return P('ringing');
+    if (C.connectedAt) return fmtDur(Date.now() - C.connectedAt);
+    if ([...C.peers.values()].some((p) => p.failed)) return P('connFailed');
+    return P('connecting');
+  }
+  function clearPeerTimers(pr) { clearTimeout(pr.iceRetryTimer); clearTimeout(pr.relayTimer); pr.iceRetryTimer = null; pr.relayTimer = null; }
+  function markConnected(pr) {
+    if (!C) return;
+    pr.failed = false;
+    Snd.stop();
+    if (!C.connectedAt) C.connectedAt = Date.now();
+  }
+
+  // ---------- Relais média de secours autorisé (WebSocket / Socket.IO sur le serveur Watine) ----------
+  let relayOutCtx = null;
+  let relaySender = null;
+  function unlockRelayAudio() {
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null;
+      if (!relayOutCtx || relayOutCtx.state === 'closed') relayOutCtx = new AC();
+      if (relayOutCtx.state === 'suspended') relayOutCtx.resume().catch(() => {});
+      return relayOutCtx;
+    } catch { return null; }
+  }
+  function activeAudioTrack() {
+    if (!C) return null;
+    if (C.fx && C.fx.proc && C.fx.proc.track && C.fx.proc.track.readyState === 'live') return C.fx.proc.track;
+    return (C.local && C.local.getAudioTracks()[0]) || null;
+  }
+  function sendRelayState(to, active) { if (socket && C) socket.emit('call:relay-state', { id: C.id, to, active: !!active }); }
+  function startRelayFor(pr) {
+    if (!C || !pr || pr.rtcConnected || pr.relayActive) return;
+    clearPeerTimers(pr);
+    pr.relayActive = true; pr.net = 'relay';
+    markConnected(pr);
+    sendRelayState(pr.sid, true);
+    ensureRelaySender();
+    render();
+  }
+  function maybeStopRelaySender() { if (!isRelayMode()) stopRelaySender(); }
+  function stopRelaySender() {
+    if (!relaySender) return;
+    const r = relaySender; relaySender = null;
+    clearInterval(r.vidTimer);
+    try { if (r.proc) { r.proc.onaudioprocess = null; r.proc.disconnect(); } } catch { /* */ }
+    try { if (r.src) r.src.disconnect(); } catch { /* */ }
+    try { if (r.zero) r.zero.disconnect(); } catch { /* */ }
+    try { if (r.ctx) r.ctx.close(); } catch { /* */ }
+    try { if (r.capVid) { r.capVid.srcObject = null; } } catch { /* */ }
+  }
+  function refreshRelayAudioSource() {
+    if (!relaySender || !C) return;
+    const track = activeAudioTrack(); if (!track || track === relaySender.track) return;
+    try { if (relaySender.src) relaySender.src.disconnect(); } catch { /* */ }
+    try {
+      relaySender.src = relaySender.ctx.createMediaStreamSource(new MediaStream([track]));
+      relaySender.src.connect(relaySender.proc);
+      relaySender.track = track;
+    } catch { /* */ }
+  }
+  function ensureRelaySender() {
+    if (!C || relaySender) return;
+    const r = { ctx: null, src: null, proc: null, zero: null, track: null, vidTimer: null, capVid: null, canvas: null, busyVid: false };
+    relaySender = r;
+    const AC = window.AudioContext || window.webkitAudioContext;
+    const track = activeAudioTrack();
+    if (AC && track) {
+      try {
+        let ctx; try { ctx = new AC({ sampleRate: 16000 }); } catch { ctx = new AC(); }
+        if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+        const src = ctx.createMediaStreamSource(new MediaStream([track]));
+        const proc = ctx.createScriptProcessor(2048, 1, 1);
+        const zero = ctx.createGain(); zero.gain.value = 0;
+        const sr = ctx.sampleRate || 16000;
+        const step = sr >= 32000 ? Math.round(sr / 16000) : 1;
+        const outSr = Math.round(sr / step);
+        proc.onaudioprocess = (ev) => {
+          if (!C || !socket || !socket.connected || !C.mic || !isRelayMode()) return;
+          const inp = ev.inputBuffer.getChannelData(0);
+          const len = Math.floor(inp.length / step);
+          const pcm = new Int16Array(len);
+          for (let i = 0; i < len; i++) {
+            const v = Math.max(-1, Math.min(1, inp[i * step]));
+            pcm[i] = v < 0 ? v * 32768 : v * 32767;
+          }
+          socket.emit('call:relay-audio', { id: C.id, pcm: pcm.buffer, sr: outSr });
+        };
+        src.connect(proc); proc.connect(zero); zero.connect(ctx.destination);
+        r.ctx = ctx; r.src = src; r.proc = proc; r.zero = zero; r.track = track;
+      } catch { /* pas d'AudioContext */ }
+    }
+    const cvs = document.createElement('canvas');
+    if (cvs && typeof cvs.getContext === 'function') {
+      r.canvas = cvs;
+      r.vidTimer = setInterval(() => {
+        if (!C || !socket || !socket.connected || !C.cam || !isRelayMode() || r.busyVid) return;
+        const vTrack = C.local && C.local.getVideoTracks()[0];
+        if (!vTrack || vTrack.readyState !== 'live' || !vTrack.enabled) return;
+        let v = C.selfEl;
+        if (!v) {
+          if (!r.capVid) { r.capVid = el('video'); r.capVid.muted = true; r.capVid.playsInline = true; r.capVid.srcObject = C.local; r.capVid.play().catch(() => {}); }
+          v = r.capVid;
+        }
+        if (!v || !v.videoWidth || !v.videoHeight) return;
+        const w = 320; const h = Math.max(120, Math.round((v.videoHeight / v.videoWidth) * w));
+        cvs.width = w; cvs.height = h;
+        const g = cvs.getContext('2d'); if (!g) return;
+        try { g.drawImage(v, 0, 0, w, h); } catch { return; }
+        r.busyVid = true;
+        if (typeof cvs.toBlob === 'function') {
+          cvs.toBlob((blob) => {
+            if (!blob || !C || !socket || !socket.connected) { r.busyVid = false; return; }
+            blob.arrayBuffer().then((ab) => { if (C && socket && socket.connected && isRelayMode()) socket.emit('call:relay-video', { id: C.id, frame: ab, w, h }); }).catch(() => {}).finally(() => { r.busyVid = false; });
+          }, 'image/jpeg', 0.55);
+        } else { r.busyVid = false; }
+      }, 180);
+    }
+  }
+  function onRelayState(m) {
+    if (!C || !m || m.id !== C.id || !m.from) return;
+    const pr = C.peers.get(m.from) || makePeer({ sid: m.from, uid: m.uid, user: { pseudo: userName(m.uid) } }, false);
+    if (m.active && !pr.rtcConnected) {
+      if (!pr.relayActive) { pr.relayActive = true; pr.net = 'relay'; clearPeerTimers(pr); markConnected(pr); ensureRelaySender(); render(); }
+    } else if (!m.active && pr.rtcConnected) {
+      pr.relayActive = false; maybeStopRelaySender(); render();
+    }
+  }
+  function onRelayAudio(m) {
+    if (!C || !m || m.id !== C.id || !m.from || !m.pcm) return;
+    const pr = C.peers.get(m.from); if (!pr || pr.rtcConnected) return;
+    const first = !pr.relayActive;
+    pr.relayActive = true; pr.net = 'relay'; pr.relayAudioRx = (pr.relayAudioRx || 0) + 1;
+    if (first) { clearPeerTimers(pr); markConnected(pr); ensureRelaySender(); render(); }
+    const ctx = unlockRelayAudio(); if (!ctx) return;
+    try {
+      const bytes = m.pcm instanceof ArrayBuffer ? m.pcm : (m.pcm.buffer ? m.pcm.buffer.slice(m.pcm.byteOffset, m.pcm.byteOffset + m.pcm.byteLength) : null);
+      if (!bytes || bytes.byteLength < 2) return;
+      const pcm = new Int16Array(bytes);
+      const sr = Math.max(8000, Math.min(48000, Number(m.sr) || 16000));
+      const ab = ctx.createBuffer(1, pcm.length, sr);
+      const ch = ab.getChannelData(0);
+      for (let i = 0; i < pcm.length; i++) ch[i] = pcm[i] / 32768;
+      if (!pr.relayGain || pr.relayGain.context !== ctx) { pr.relayGain = ctx.createGain(); pr.relayGain.connect(ctx.destination); }
+      pr.relayGain.gain.value = C.vol != null ? C.vol : 1;
+      const src = ctx.createBufferSource(); src.buffer = ab; src.connect(pr.relayGain);
+      const now = ctx.currentTime;
+      if (!pr.nextPlayTime || pr.nextPlayTime < now || pr.nextPlayTime > now + 0.35) pr.nextPlayTime = now + 0.04;
+      src.start(pr.nextPlayTime);
+      pr.nextPlayTime += ab.duration;
+    } catch { /* */ }
+  }
+  function onRelayVideo(m) {
+    if (!C || !m || m.id !== C.id || !m.from || !m.frame) return;
+    const pr = C.peers.get(m.from); if (!pr || pr.rtcConnected) return;
+    const hadVid = !!pr.relayUrl;
+    pr.relayActive = true; pr.net = 'relay'; pr.cam = true; pr.relayVideoRx = (pr.relayVideoRx || 0) + 1;
+    if (!C.connectedAt) { clearPeerTimers(pr); markConnected(pr); ensureRelaySender(); }
+    try {
+      const blob = new Blob([m.frame], { type: 'image/jpeg' });
+      const url = URL.createObjectURL(blob);
+      const old = pr.relayUrl; pr.relayUrl = url;
+      if (pr.relayImg) pr.relayImg.src = url;
+      if (old) setTimeout(() => { try { URL.revokeObjectURL(old); } catch { /* */ } }, 400);
+      if (!hadVid) render();
+    } catch { /* */ }
+  }
+
   function makePeer(info, initiator) {
     let pr = C.peers.get(info.sid); if (pr) return pr;
     const pc = new RTCPeerConnection(ICE);
-    pr = { sid: info.sid, uid: info.uid, user: info.user || { pseudo: userName(info.uid) }, mic: info.mic !== false, cam: !!info.cam, pc, polite: String(C.self) < String(info.sid), makingOffer: false, ignoreOffer: false, stream: new MediaStream(), pendingIce: [], tracksAdded: false, net: 'new' };
+    pr = { sid: info.sid, uid: info.uid, user: info.user || { pseudo: userName(info.uid) }, mic: info.mic !== false, cam: !!info.cam, pc, polite: String(C.self) < String(info.sid), makingOffer: false, ignoreOffer: false, stream: new MediaStream(), pendingIce: [], tracksAdded: false, net: 'new', rtcConnected: false, relayActive: false, relayAudioRx: 0, relayVideoRx: 0, relayImg: null, relayUrl: null, relayGain: null, nextPlayTime: 0, sigQ: Promise.resolve(), iceRetryTimer: null, relayTimer: null, failed: false };
     C.peers.set(info.sid, pr);
     pc.ontrack = (ev) => { const t = ev.track; if (!pr.stream.getTracks().includes(t)) pr.stream.addTrack(t); t.onunmute = () => render(); t.onended = () => { try { pr.stream.removeTrack(t); } catch { /* */ } render(); }; render(); };
     pc.onicecandidate = (ev) => { if (ev.candidate) send(pr.sid, { candidate: ev.candidate }); };
     pc.onnegotiationneeded = async () => { try { pr.makingOffer = true; await pc.setLocalDescription(); send(pr.sid, { description: pc.localDescription }); } catch (e) { /* */ } finally { pr.makingOffer = false; } };
-    pc.oniceconnectionstatechange = () => { pr.net = pc.iceConnectionState; if (pr.net === 'failed' && pc.restartIce) pc.restartIce(); render(); };
-    pc.onconnectionstatechange = () => { if (pc.connectionState === 'connected') { Snd.stop(); if (!C.connectedAt) C.connectedAt = Date.now(); } render(); };
+    const onState = () => {
+      pr.net = pc.iceConnectionState || pc.connectionState || 'new';
+      if (pc.connectionState === 'connected' || pc.iceConnectionState === 'connected' || pc.iceConnectionState === 'completed') {
+        pr.rtcConnected = true; clearPeerTimers(pr); markConnected(pr);
+        if (pr.relayActive) { pr.relayActive = false; sendRelayState(pr.sid, false); maybeStopRelaySender(); }
+      } else if (pc.iceConnectionState === 'failed' || pc.connectionState === 'failed') {
+        if (!pr.rtcConnected) startRelayFor(pr);
+      }
+      render();
+    };
+    pc.oniceconnectionstatechange = onState;
+    pc.onconnectionstatechange = onState;
+    pr.iceRetryTimer = setTimeout(() => { if (C && C.peers.get(pr.sid) === pr && !pr.rtcConnected && !pr.relayActive) { try { if (pc.restartIce) pc.restartIce(); } catch { /* */ } } }, 2500);
+    pr.relayTimer = setTimeout(() => { if (C && C.peers.get(pr.sid) === pr && !pr.rtcConnected && !pr.relayActive) startRelayFor(pr); }, 4500);
     if (initiator) addLocalTracks(pr);
     return pr;
   }
-  function freePeer(pr) { try { pr.pc.close(); } catch { /* */ } if (pr.audioEl) { pr.audioEl.srcObject = null; pr.audioEl.remove(); } if (pr.videoEl) { pr.videoEl.srcObject = null; pr.videoEl.remove(); } }
-  function dropPeer(sid) { const pr = C && C.peers.get(sid); if (!pr) return; freePeer(pr); C.peers.delete(sid); render(); }
-  async function onSignal(m) {
-    if (!C || !m || m.id !== C.id || !m.data) return;
+  function freePeer(pr) {
+    clearPeerTimers(pr);
+    try { pr.pc.close(); } catch { /* */ }
+    if (pr.audioEl) { pr.audioEl.srcObject = null; pr.audioEl.remove(); }
+    if (pr.videoEl) { pr.videoEl.srcObject = null; pr.videoEl.remove(); }
+    if (pr.relayImg) { pr.relayImg.remove(); pr.relayImg = null; }
+    if (pr.relayUrl) { try { URL.revokeObjectURL(pr.relayUrl); } catch { /* */ } pr.relayUrl = null; }
+    if (pr.relayGain) { try { pr.relayGain.disconnect(); } catch { /* */ } pr.relayGain = null; }
+  }
+  function dropPeer(sid) { const pr = C && C.peers.get(sid); if (!pr) return; freePeer(pr); C.peers.delete(sid); maybeStopRelaySender(); render(); }
+  function onSignal(m) {
+    if (!C || !m || m.id !== C.id || !m.data) return Promise.resolve();
     const pr = C.peers.get(m.from) || makePeer({ sid: m.from, uid: m.uid, user: { pseudo: userName(m.uid) } }, false);
+    pr.sigQ = pr.sigQ.then(() => handleSignal(pr, m)).catch(() => {});
+    return pr.sigQ;
+  }
+  async function handleSignal(pr, m) {
+    if (!C || C.peers.get(pr.sid) !== pr) return;
     const pc = pr.pc; const d = m.data;
     try {
       if (d.description) {
@@ -146,51 +355,56 @@
     return { id: summary.id, roomId: summary.roomId, video: !!summary.video, summary, local, mode, peers: new Map(), voice: 'normal', fx: null, self: null, facing: 'user', mic: true, cam: !!(local && local.getVideoTracks().length), speaker: true, min: false, startedAt: Date.now(), answeredAt: summary.answeredAt ? Date.parse(summary.answeredAt) : null, connectedAt: null, timer: null };
   }
   async function start(room, video) {
-    Snd.unlock();
-    if (C) return toast(P('inCall'));
+    Snd.unlock(); unlockRelayAudio();
+    if (C || busyStart) return C ? toast(P('inCall')) : null;
     if (!room) return;
     if (!socket || !socket.connected) return toast(WA().errText('network'));
-    let local;
-    try { local = await getMedia(video); } catch (e) { return toast(P('noMedia')); }
-    loadIce();
-    const r = await emit('call:start', { roomId: room.id, video: !!video });
-    if (!r || r.error) {
-      local.getTracks().forEach((t) => t.stop());
-      if (r && r.error === 'busy') { Snd.busyTone(); return toast(P('busy')); }
-      if (r && r.error === 'in_call') return toast(P('inCall'));
-      return toast(WA().errText(r ? r.error : 'network'));
-    }
-    C = newCall(r.call, local, 'outgoing');
-    C.roomName = room.isDm ? room.name : (room.name || '');
-    C.self = socket.id;
-    if (video && !local.getVideoTracks().length) C.video = false;
-    Snd.start('back');
-    open(); render(); tick();
+    busyStart = true;
+    try {
+      let local;
+      try { [local] = await Promise.all([getMedia(video), loadIce(800)]); } catch (e) { return toast(P('noMedia')); }
+      const r = await emit('call:start', { roomId: room.id, video: !!video });
+      if (!r || r.error) {
+        local.getTracks().forEach((t) => t.stop());
+        if (r && r.error === 'busy') { Snd.busyTone(); return toast(P('busy')); }
+        if (r && r.error === 'in_call') return toast(P('inCall'));
+        return toast(WA().errText(r ? r.error : 'network'));
+      }
+      C = newCall(r.call, local, 'outgoing');
+      C.roomName = room.isDm ? room.name : (room.name || '');
+      C.self = socket.id;
+      if (video && !local.getVideoTracks().length) C.video = false;
+      Snd.start('back');
+      open(); render(); tick();
+    } finally { busyStart = false; }
   }
   function showIncoming(call) {
     if (C || !call) return;
     if (incoming && incoming.id === call.id) return;
-    incoming = call;
+    incoming = call; accepting = false;
     open(); render();
     Snd.start('ring');
     try { if (navigator.setAppBadge) navigator.setAppBadge(1).catch(() => {}); } catch { /* */ }
   }
   async function accept(video) {
-    Snd.unlock();
-    const call = incoming; if (!call) return;
+    Snd.unlock(); unlockRelayAudio();
+    const call = incoming; if (!call || busyAccept) return;
+    busyAccept = true; accepting = true;
     Snd.stop();
-    let local;
-    try { local = await getMedia(!!video); } catch (e) { toast(P('noMedia')); return decline(); }
-    await loadIce();
-    const r = await emit('call:accept', { id: call.id, video: !!(video && local.getVideoTracks().length) });
-    incoming = null;
-    if (!r || r.error) { local.getTracks().forEach((t) => t.stop()); hide(); return toast(r && r.error === 'answered_elsewhere' ? P('answeredElsewhere') : WA().errText(r ? r.error : 'network')); }
-    C = newCall(r.call, local, 'active');
-    C.self = r.self || socket.id;
-    C.answeredAt = C.answeredAt || Date.now();
-    for (const p of r.peers || []) makePeer(p, true);
-    closeSysNotif(call.id);
-    open(); render(); tick();
+    render();
+    try {
+      let local;
+      try { [local] = await Promise.all([getMedia(!!video), loadIce(800)]); } catch (e) { toast(P('noMedia')); accepting = false; busyAccept = false; return decline(); }
+      const r = await emit('call:accept', { id: call.id, video: !!(video && local.getVideoTracks().length) });
+      incoming = null;
+      if (!r || r.error) { local.getTracks().forEach((t) => t.stop()); hide(); return toast(r && r.error === 'answered_elsewhere' ? P('answeredElsewhere') : WA().errText(r ? r.error : 'network')); }
+      C = newCall(r.call, local, 'active');
+      C.self = r.self || socket.id;
+      C.answeredAt = C.answeredAt || Date.now();
+      for (const p of r.peers || []) makePeer(p, true);
+      closeSysNotif(call.id);
+      open(); render(); tick();
+    } finally { busyAccept = false; accepting = false; }
   }
   function decline() {
     const call = incoming; incoming = null; Snd.stop();
@@ -208,6 +422,7 @@
     if (C) {
       for (const pr of C.peers.values()) freePeer(pr);
       if (C.selfEl) { C.selfEl.srcObject = null; C.selfEl.remove(); }
+      stopRelaySender();
       stopVoiceFx(false);
       if (C.local) C.local.getTracks().forEach((t) => t.stop());
       clearInterval(C.timer);
@@ -215,7 +430,7 @@
     C = null;
     if (!incoming) hide(); else render();
   }
-  function tick() { if (!C) return; clearInterval(C.timer); C.timer = setInterval(() => { if (!C) return; const t = $('.call-state', ui); if (t && C.answeredAt && C.mode === 'active') t.textContent = fmtDur(Date.now() - C.answeredAt); const b = bubble && $('.cb-time', bubble); if (b && C.answeredAt) b.textContent = fmtDur(Date.now() - C.answeredAt); }, 1000); }
+  function tick() { if (!C) return; clearInterval(C.timer); C.timer = setInterval(() => { if (!C) return; const txt = callStatusText(); const t = $('.call-state', ui); if (t && C.mode === 'active') t.textContent = txt; const b = bubble && $('.cb-time', bubble); if (b) b.textContent = C.connectedAt ? fmtDur(Date.now() - C.connectedAt) : '…'; }, 1000); }
 
   // ---------- commandes ----------
   function broadcastMedia() { if (C && socket) socket.emit('call:media', { id: C.id, mic: C.mic, cam: C.cam }); }
@@ -260,6 +475,7 @@
     }
     if (!routed) auds.forEach((a) => { a.volume = C.speaker ? 1 : 0.35; });
     C.vol = C.speaker ? 1 : 0.35;
+    for (const pr of C.peers.values()) if (pr.relayGain) pr.relayGain.gain.value = C.vol;
     render();
   }
   function minimize() { if (!C) return; C.min = true; render(); }
@@ -279,7 +495,7 @@
     if (!C || !C.fx) return;
     const f = C.fx; C.fx = null;
     const raw = C.local && C.local.getAudioTracks()[0];
-    if (restore && raw && raw.readyState === 'live') { raw.enabled = C.mic; swapAudio(raw); }
+    if (restore && raw && raw.readyState === 'live') { raw.enabled = C.mic; swapAudio(raw); refreshRelayAudioSource(); }
     try { f.proc.dispose(); } catch { /* */ }
   }
   function setCallVoice(id) {
@@ -293,7 +509,7 @@
     if (!proc || !proc.track) { toast(P('noVoiceFx')); C.voice = 'normal'; stopVoiceFx(true); render(); return; }
     proc.track.enabled = C.mic;
     const old = C.fx; C.fx = { proc };
-    swapAudio(proc.track);
+    swapAudio(proc.track); refreshRelayAudioSource();
     if (old) { try { old.proc.dispose(); } catch { /* */ } }
     render();
   }
@@ -365,11 +581,20 @@
     const kind = el('div', 'call-kind'); kind.append(svg(video ? 'video' : 'phone'), el('span', '', video ? P('videoCall') : P('voiceCall'))); h.appendChild(kind);
     return h;
   }
+  function relayImgFor(pr, cls) {
+    if (!pr.relayImg) { pr.relayImg = el('img', cls || 'call-video'); pr.relayImg.alt = ''; }
+    pr.relayImg.className = cls || 'call-video';
+    if (pr.relayUrl && pr.relayImg.src !== pr.relayUrl) pr.relayImg.src = pr.relayUrl;
+    return pr.relayImg;
+  }
   function tileFor(pr) {
     const tile = el('div', 'call-tile');
-    const hasVid = pr.cam && pr.stream.getVideoTracks().some((t) => t.readyState === 'live' && !t.muted);
+    const hasRtcVid = pr.cam && pr.stream.getVideoTracks().some((t) => t.readyState === 'live' && !t.muted);
+    const hasRelayVid = pr.cam && pr.relayActive && !!pr.relayUrl;
+    const hasVid = hasRtcVid || hasRelayVid;
     tile.classList.toggle('has-video', hasVid);
-    if (hasVid) tile.appendChild(videoFor(pr, 'call-video'));
+    if (hasRtcVid) tile.appendChild(videoFor(pr, 'call-video'));
+    else if (hasRelayVid) tile.appendChild(relayImgFor(pr, 'call-video'));
     else { const ring = el('div', 'call-ring' + (pr.speaking ? ' talk' : '')); ring.appendChild(avatarOf(pr.user, 'xl')); tile.appendChild(ring); }
     const tag = el('div', 'call-tag'); if (!pr.mic) { const m = el('span', 'call-tag-mute'); m.appendChild(svg('micOff')); tag.appendChild(m); }
     tag.appendChild(el('span', '', (pr.user && pr.user.pseudo) || '—'));
@@ -381,7 +606,7 @@
   // Éléments média créés une seule fois par participant (pas de coupure du son à chaque rafraîchissement).
   let audios = null;
   function audioFor(pr) {
-    if (!audios) { audios = el('div', 'call-audios'); audios.hidden = true; document.body.appendChild(audios); }
+    if (!audios) { audios = el('div', 'call-audios'); document.body.appendChild(audios); }
     if (!pr.audioEl) { const a = el('audio', 'call-audio'); a.autoplay = true; a.setAttribute('playsinline', ''); a.srcObject = pr.stream; audios.appendChild(a); pr.audioEl = a; }
     pr.audioEl.volume = C && C.vol != null ? C.vol : 1;
     if (pr.audioEl.paused) pr.audioEl.play().catch(() => {});
@@ -403,12 +628,13 @@
       ui.appendChild(el('div', 'call-bg'));
       const from = incoming.from || {};
       const others = (incoming.parts || []).filter((p) => p.uid !== (me() && me().id) && p.uid !== incoming.fromUid).map((p) => p.user);
-      ui.appendChild(heroOf([from], incoming.video ? P('incomingVideo') : P('incomingVoice'), incoming.video));
+      ui.appendChild(heroOf([from], accepting ? P('answering') : (incoming.video ? P('incomingVideo') : P('incomingVoice')), incoming.video));
       if (incoming.group && others.length) ui.appendChild(el('div', 'call-sub', '+ ' + others.map((u) => u.pseudo).join(', ')));
       const row = el('div', 'call-incoming');
       row.append(btn('decline', 'hangup', P('decline'), false, decline));
       if (incoming.video) row.append(btn('accept-video', 'video', P('acceptVideo'), false, () => accept(true)));
       row.append(btn('accept', 'phone', P('accept'), false, () => accept(false)));
+      if (accepting) row.querySelectorAll('button').forEach((b) => { b.disabled = true; });
       ui.appendChild(row);
       return;
     }
@@ -436,7 +662,10 @@
     const minB = el('button', 'call-top-btn'); minB.type = 'button'; minB.title = P('minimize'); minB.setAttribute('aria-label', P('minimize')); minB.appendChild(svg('minimize')); minB.addEventListener('click', minimize);
     const ttl = el('div', 'call-top-title');
     const grp = C.summary.group;
-    ttl.append(el('strong', '', grp ? (anyVideo ? P('groupVideo') : P('groupVoice')) : otherUsers().map((u) => u.pseudo).join(', ')), el('span', 'call-state', C.mode === 'active' ? (C.answeredAt ? fmtDur(Date.now() - C.answeredAt) : P('connecting')) : P('ringing')));
+    const stRow = el('div', 'call-state-row');
+    stRow.appendChild(el('span', 'call-state', callStatusText()));
+    if (isRelayMode()) stRow.appendChild(el('span', 'call-mode-badge', P('relayMode')));
+    ttl.append(el('strong', '', grp ? (anyVideo ? P('groupVideo') : P('groupVoice')) : otherUsers().map((u) => u.pseudo).join(', ')), stRow);
     const lock = el('span', 'call-e2e', '🔒');
     top.append(minB, ttl, lock);
     ui.appendChild(top);
@@ -531,7 +760,10 @@
       if (!C || m.id !== C.id) return;
       Snd.stop(); C.mode = 'active'; if (!C.answeredAt) C.answeredAt = Date.now();
       const pr = C.peers.get(m.sid); if (pr) { pr.mic = m.mic; pr.cam = m.cam; }
-      else C.pendingInfo = Object.assign(C.pendingInfo || {}, { [m.sid]: m });
+      else {
+        C.pendingInfo = Object.assign(C.pendingInfo || {}, { [m.sid]: m });
+        setTimeout(() => { if (C && C.id === m.id && !C.peers.has(m.sid)) makePeer({ sid: m.sid, uid: m.uid, user: m.user, mic: m.mic, cam: m.cam }, true); }, 2500);
+      }
       if (C.peers.size) toast(((m.user && m.user.pseudo) || '') + ' ' + P('joinedT'));
       tick(); render();
     });
@@ -539,6 +771,9 @@
     s.on('call:left', (m) => { if (!C || m.id !== C.id) return; const pr = C.peers.get(m.sid); const n = pr && pr.user && pr.user.pseudo; dropPeer(m.sid); if (n) toast(n + ' ' + P('left')); });
     s.on('call:media', (m) => { if (!C || m.id !== C.id) return; const pr = C.peers.get(m.sid); if (pr) { pr.mic = m.mic; pr.cam = m.cam; render(); } });
     s.on('call:signal', (m) => { onSignal(m).then(() => { if (C && C.pendingInfo && C.pendingInfo[m.from]) { const pr = C.peers.get(m.from); const i = C.pendingInfo[m.from]; if (pr) { pr.mic = i.mic; pr.cam = i.cam; pr.user = i.user || pr.user; } delete C.pendingInfo[m.from]; render(); } }); });
+    s.on('call:relay-state', onRelayState);
+    s.on('call:relay-audio', onRelayAudio);
+    s.on('call:relay-video', onRelayVideo);
     s.on('call:resid', (m) => { if (!C || m.id !== C.id) return; const pr = C.peers.get(m.from); if (pr) { C.peers.delete(m.from); pr.sid = m.to; C.peers.set(m.to, pr); } });
     s.on('call:ended', (m) => {
       if (!C || m.id !== C.id) return;

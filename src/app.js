@@ -591,13 +591,13 @@ function createApp({ pool, jwtSecret, log = console, publicDir = path.join(__dir
     next();
   });
 
-  io.on('connection', async (socket) => {
+  io.on('connection', (socket) => {
     const uid = socket.data.uid;
     socket.join(`u:${uid}`);
-    try {
-      const rooms = await q('select id from wanasa.rooms where not is_dm');
-      rooms.rows.forEach((r) => socket.join(`r:${r.id}`));
-    } catch {}
+    // Ne jamais bloquer l'enregistrement des écouteurs (call:pending, call:signal, msg:send...) sur une requête SQL.
+    q('select id from wanasa.rooms where not is_dm')
+      .then((rooms) => { if (socket.connected) rooms.rows.forEach((r) => socket.join(`r:${r.id}`)); })
+      .catch(() => {});
     if (presence.connect(uid)) io.emit('presence', { userId: uid, online: true });
     socket.emit('presence:list', presence.list());
     q('update wanasa.users set last_seen=now() where id=$1', [uid]).catch(() => {});

@@ -6,7 +6,8 @@
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
   const W = () => window.WatineShell;
   const T = (k) => W().T(k);
-  const ICE = { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302', 'stun:global.stun.twilio.com:3478'] }] };
+  const ICE = { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302', 'stun:stun.cloudflare.com:3478', 'stun:global.stun.twilio.com:3478'] }] };
+  document.addEventListener('watine:enter', () => { try { WA().api('GET', '/api/ice').then((r) => { if (r && Array.isArray(r.iceServers) && r.iceServers.length) ICE.iceServers = r.iceServers; }).catch(() => {}); } catch { /* */ } });
   const RELAY_AFTER_MS = 3500;
   let socket = null;
   let R = null; // salon courant
