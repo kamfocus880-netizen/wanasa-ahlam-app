@@ -125,7 +125,7 @@
     if (!l) return;
     b.textContent = '';
     b.append(el('span', 'live-badge', 'LIVE'), el('span', 'lb-txt', (st.lives.length > 1 ? st.lives.length + ' · ' : '') + l.title + ' — ' + l.host.pseudo), el('span', 'lb-cta', '▶ ' + T('joinSalon')));
-    b.onclick = () => window.Salon.join(l);
+    b.onclick = () => { const join = () => window.Salon && window.Salon.join(l); if (window.Salon) join(); else { if (window.WatineLoadLive) window.WatineLoadLive(); document.addEventListener('watine:live-ready', join, { once: true }); } };
   }
   async function loadStats() { try { const r = await api('GET', '/api/watine/me'); setStats(r.stats); } catch {} }
 
@@ -218,7 +218,7 @@
     if (l.fines) top.appendChild(el('span', 'pill', '🚨 ' + l.fines));
     top.appendChild(el('span', 'pill', '💰 ' + (l.stake || 30)));
     c.append(top, el('strong', '', l.title), el('span', 'muted small', l.host.pseudo + (l.gifts ? ' · 🎁 ' + l.gifts : '')), el('span', 'join-cta', '▶ ' + T('joinSalon') + ' · 🎮 ' + T('playTogether')));
-    c.addEventListener('click', () => window.Salon.join(l));
+      c.addEventListener('click', () => { const join = () => window.Salon && window.Salon.join(l); if (window.Salon) join(); else { if (window.WatineLoadLive) window.WatineLoadLive(); document.addEventListener('watine:live-ready', join, { once: true }); } });
     return c;
   }
   function renderLiveList() {
@@ -638,7 +638,11 @@
     if (WA() && WA().S.me) { if (st.tab === 'home') renderHome(); if (st.tab === 'games') renderGames(); if (st.tab === 'moments') renderMoments(); }
   }
   function bind() {
-    $('#lStart').addEventListener('click', () => { window.Salon.start($('#lTitle').value.trim(), Number($('#lStake').value)); $('#lTitle').value = ''; });
+    $('#lStart').addEventListener('click', () => {
+      const start = () => { if (!window.Salon) return; window.Salon.start($('#lTitle').value.trim(), Number($('#lStake').value)); $('#lTitle').value = ''; };
+      if (window.Salon) start();
+      else { if (window.WatineLoadLive) window.WatineLoadLive(); document.addEventListener('watine:live-ready', start, { once: true }); }
+    });
     if (window.Salon) window.Salon.init();
     $$('.wnav button').forEach((b) => b.addEventListener('click', () => go(b.dataset.tab)));
     $$('[data-go]').forEach((b) => b.addEventListener('click', () => go(b.dataset.go)));
@@ -669,6 +673,13 @@
   document.addEventListener('watine:lang', applyTexts);
   document.addEventListener('watine:me', renderTop);
   bind();
+  if (WA() && WA().S && WA().S.me) {
+    $('#wShell').hidden = false; document.body.classList.add('in-app');
+    const hash = location.hash.replace('#', '');
+    go(['home', 'live', 'games', 'moments', 'messages'].includes(hash) ? hash : st.tab);
+    loadStats(); renderTop(); loadGifts();
+  }
+  document.dispatchEvent(new CustomEvent('watine:ready'));
   const gameName = (kind) => { const x = GAMES.find((g) => g.id === kind); return x ? x.ico + ' ' + pick(x) : '🎮'; };
   window.WatineShell = { go, shareScore, burst, bigGift, openGifts, setStats, T, toast, errMsg, pick, lang, gameName, openPoints, get gifts() { return GIFTS; },
     data: { GAMES, QUIZ, TOL, TRUTHS, DARES, WHEEL_LABELS, COMPLIMENTS } };

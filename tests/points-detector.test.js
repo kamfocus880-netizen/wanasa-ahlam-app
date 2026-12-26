@@ -46,7 +46,9 @@ describe('Points — règles pures', () => {
     expect((block.match(/fr:/g) || []).length).toBe(DET.DET_QUESTIONS_N);
     const html = fs.readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
     for (const id of ['lrDet', 'lrDetPanel', 'lrGames', 'lrGift', 'liveBanner', 'giftTabs', 'dlgPoints']) expect(html).toContain('id="' + id + '"');
-    expect(html).toContain('/live-detect.js');
+    expect(html).toContain('/boot-loader.js');
+    expect(fs.readFileSync(new URL('../public/boot-loader.js', import.meta.url), 'utf8')).toContain('/lazy-features.js');
+    expect(fs.readFileSync(new URL('../public/lazy-features.js', import.meta.url), 'utf8')).toContain('/live-detect.js');
   });
   it('détecteur : verdict caché pendant le scan, révélé à la fin ; jauge caméra prise en compte', () => {
     const by = { uid: 1, sid: 'a', user: { pseudo: 'A' } }; const target = { uid: 2, sid: 'b', user: { pseudo: 'B' } };

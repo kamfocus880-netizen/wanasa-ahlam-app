@@ -42,6 +42,9 @@ body {
   line-height: 1.45;
 }
 [hidden] { display: none !important; }
+#boot.boot { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .6rem; background: #1a1029; color: #f5ebe2; z-index: 9999; }
+#boot.boot strong { font-size: 1.35rem; letter-spacing: .02em; }
+#boot.boot span { opacity: .75; font-size: .95rem; }
 a { color: var(--primary); text-decoration: none; }
 button { font: inherit; color: inherit; cursor: pointer; }
 input, textarea { font: inherit; color: inherit; }
@@ -853,7 +856,7 @@ body.recording #composer { visibility: hidden; height: 0; padding: 0; margin: 0;
 .push-prompt-x { flex: none; border: 0; background: transparent; color: var(--muted); font-size: 1rem; cursor: pointer; padding: .3rem; }
 
 /* --- Live : panneau Effets (filtres d'image + voix) --- */
-.lr-fx { position: relative; display: grid; place-items: center; color: #fff; }
+.lr-btn.lr-fx, .lr-fx.lr-btn { position: relative; display: grid; place-items: center; color: #fff; pointer-events: auto; }
 .lr-fx .wi { width: 22px; height: 22px; }
 .lr-fx .fx-dot { position: absolute; top: 6px; inset-inline-end: 6px; width: 9px; height: 9px; border-radius: 50%; background: linear-gradient(135deg, var(--lux-1), var(--lux-2)); box-shadow: 0 0 0 2px rgba(0, 0, 0, .35), 0 0 10px var(--lux-2); opacity: 0; transform: scale(.4); transition: opacity .2s, transform .2s; }
 .lr-fx.fx-on .fx-dot { opacity: 1; transform: none; }

@@ -154,7 +154,7 @@ describe('Déclencheurs : direct lancé, nouvelle publiée, message envoyé', ()
 describe('Client : service worker v15 + activation', () => {
   it('sw.js : push → showNotification, notificationclick → focus/postMessage ou openWindow', () => {
     const sw = read('public/sw.js');
-    expect(sw).toMatch(/const CACHE = 'watine-v(?:1[5-9]|2[0-2])'/); expect(sw).toContain("'/push-client.js'");
+    expect(sw).toMatch(/const CACHE = 'watine-v(?:1[5-9]|2[0-3])'/); expect(sw).toContain("'/push-client.js'");
     expect(sw).toContain("self.addEventListener('push'"); expect(sw).toContain('self.registration.showNotification(title, opts)');
     expect(sw).toContain('[120, 60, 120]'); expect(sw).toContain("data: { url: d.url || '/'");
     expect(sw).toContain("self.addEventListener('notificationclick'"); expect(sw).toContain('event.notification.close()');
@@ -163,7 +163,7 @@ describe('Client : service worker v15 + activation', () => {
   it('push-client.js : permission → pushManager.subscribe → /api/push/subscribe ; désactivation ; FR/AR ; iOS', () => {
     const pc = read('public/push-client.js'); const html = read('public/index.html'); const app = read('public/app.js');
     for (const s of ['Notification.requestPermission()', 'pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: want })', "'/api/push/subscribe'", "'/api/push/unsubscribe'", "Notification.permission === 'granted'", 'Notifications activées', 'الإشعارات مفعّلة', 'Ajouter à l’écran d’accueil', 'pushPrompt', 'wa_push_dismiss', "searchParams.get('room')", "searchParams.get('live')", "watine:navigate", '<path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>']) expect(pc).toContain(s);
-    expect(html).toContain('id="wTopPush"'); expect(html.indexOf('/push-client.js')).toBeGreaterThan(html.indexOf('/app.js'));
+    expect(html).toContain('id="wTopPush"'); expect(read('public/boot-loader.js').indexOf('/push-client.js')).toBeGreaterThan(read('public/boot-loader.js').indexOf('/app.js'));
     expect(app).toContain('openRoomById');
     expect(JSON.parse(read('package.json')).dependencies['web-push']).toBeTruthy();
     expect(read('src/schema.sql')).toMatch(/CREATE TABLE IF NOT EXISTS wanasa\.push_subscriptions[\s\S]*endpoint text NOT NULL UNIQUE/);

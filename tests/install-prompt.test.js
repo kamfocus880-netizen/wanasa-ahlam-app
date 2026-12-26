@@ -14,8 +14,9 @@ describe('Application écran d’accueil (iOS / Android) — sans compte Apple D
     const png = fs.readFileSync(new URL('../public/icons/apple-touch-icon.png', import.meta.url));
     expect(png.readUInt32BE(16)).toBe(180); expect(png.readUInt32BE(20)).toBe(180);
     expect(png[25]).toBe(2); // type couleur 2 = RGB sans canal alpha (iOS remplit la transparence en noir)
-    expect(html).toContain('src="/install-prompt.js"');
-    expect(sw).toContain("const CACHE = 'watine-v22'"); expect(sw).toContain("'/install-prompt.js'");
+    expect(html).toContain('src="/boot-loader.js"');
+    expect(read('public/boot-loader.js')).toContain('/install-prompt.js');
+    expect(sw).toContain("const CACHE = 'watine-v23'"); expect(sw).toContain("'/install-prompt.js'");
   });
   it('iOS Safari uniquement hors écran d’accueil, étapes Partager → Sur l’écran d’accueil, FR + AR', () => {
     expect(js).toContain('navigator.standalone === true');
