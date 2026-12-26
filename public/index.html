@@ -13,9 +13,12 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Watine" />
+  <style id="bootCss">#boot{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.6rem;background:#1a1029;color:#f5ebe2;font-family:system-ui,sans-serif;z-index:9999}#boot strong{font-size:1.35rem;letter-spacing:.02em}#boot span{opacity:.75;font-size:.95rem}</style>
+  <link rel="preload" href="/style.css" as="style" />
   <link rel="stylesheet" href="/style.css" />
 </head>
 <body>
+  <div id="boot" class="boot" role="status" aria-live="polite"><strong>Watine · واتين</strong><span>جارٍ التحميل… · Chargement…</span></div>
   <!-- ===== Auth ===== -->
   <main id="auth" class="view auth" hidden>
     <div class="auth-top">
@@ -319,23 +322,6 @@
   <div id="toast" class="toast" role="status" hidden></div>
   <div id="banner" class="banner" hidden></div>
 
-  <script src="/socket.io/socket.io.js"></script>
-  <script src="/i18n.js"></script>
-  <script src="/app.js"></script>
-  <script src="/voice-fx.js"></script>
-  <script src="/chat-media.js"></script>
-  <script src="/live-cam.js"></script>
-  <script src="/salon.js"></script>
-  <script src="/watine.js"></script>
-  <script src="/live-games.js"></script>
-  <script src="/live-detect.js"></script>
-  <script src="/heart-gesture.js"></script>
-  <script src="/heart-vision.js"></script>
-  <script src="/live-heart-ar.js"></script>
-  <script src="/live-record.js"></script>
-  <script src="/push-client.js"></script>
-  <script src="/calls.js"></script>
-  <script src="/live-fx.js"></script>
-  <script src="/install-prompt.js"></script>
+  <script src="/boot-loader.js"></script>
 </body>
 </html>

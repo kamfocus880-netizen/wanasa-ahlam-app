@@ -27,7 +27,9 @@ describe('Bouton ❤️ « j’aime » masqué dans le Live', () => {
 describe('Détecteur de mensonge : uniquement dans le Live', () => {
   it('présent dans le Live (🔍, panneau, live-detect.js, 🕵️ caméra)', () => {
     for (const id of ['lrDet', 'lrDetPanel', 'lrLieToggle']) expect(liveRoom).toContain('id="' + id + '"');
-    expect(html).toContain('/live-detect.js');
+    expect(html).toContain('/boot-loader.js');
+    expect(read('public/boot-loader.js')).toContain('/lazy-features.js');
+    expect(read('public/lazy-features.js')).toContain('/live-detect.js');
   });
   it('absent de la messagerie, de l’accueil, du direct (liste), de la connexion et des menus', () => {
     for (const bad of ['/detecteur', 'detectorBtn', 'detectorBanner', 'detectorAuthLink', 'liedetector', 'كاشف الكذب', 'class="btn detector']) expect(outside).not.toContain(bad);
@@ -55,7 +57,7 @@ describe('« صالون جديد » → « La famille »', () => {
   it('libellé remplacé en arabe et en français, rien d’autre touché', () => {
     const i = read('public/i18n.js'); expect(i).not.toContain('صالون جديد'); expect(i).not.toContain('Nouveau salon');
     expect((i.match(/newRoom: 'La famille',/g) || []).length).toBe(2);
-    expect(html).toContain('data-i18n="newRoom"'); expect(read('public/sw.js')).toMatch(/watine-v(?:1[1-9]|2[0-2])/);
+    expect(html).toContain('data-i18n="newRoom"'); expect(read('public/sw.js')).toMatch(/watine-v(?:1[1-9]|2[0-3])/);
   });
 });
 describe('Messagerie mobile : barre de navigation toujours visible, saisie juste au-dessus', () => {
@@ -81,7 +83,7 @@ describe('Messagerie mobile : barre de navigation toujours visible, saisie juste
   });
   it('aucune conversation ouverte d’office en entrant dans la messagerie ; cache SW v12', () => {
     expect(app).not.toContain("openRoom(gen)");
-    expect(read('public/sw.js')).toMatch(/watine-v(?:1[2-9]|2[0-2])/);
+    expect(read('public/sw.js')).toMatch(/watine-v(?:1[2-9]|2[0-3])/);
   });
 });
 

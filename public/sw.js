@@ -1,26 +1,94 @@
-// Watine — service worker : coque hors-ligne (réseau d'abord) + notifications push hors application
-// (messages, appels vocaux / vidéo, directs, nouvelles) + renouvellement automatique de l'abonnement push.
-const CACHE = 'watine-v22';
-const SHELL = ['/', '/style.css', '/app.js', '/voice-fx.js', '/chat-media.js', '/live-cam.js', '/salon.js', '/watine.js', '/live-games.js', '/live-detect.js', '/heart-gesture.js', '/heart-vision.js', '/live-heart-ar.js', '/live-record.js', '/push-client.js', '/calls.js', '/live-fx.js', '/i18n.js', '/icons/icon.svg', '/icons/icon-192.png', '/manifest.webmanifest', '/install-prompt.js', '/icons/apple-touch-icon.png'];
+// Watine — service worker : coque cache-first (ouverture instantanée même en 2G) + notifications push
+// hors application (messages, appels vocaux / vidéo, directs, nouvelles) + renouvellement automatique
+// de l'abonnement push. Les pages HTML restent « réseau d'abord, délai court » pour prendre les mises à jour.
+const CACHE = 'watine-v23';
+const SHELL = ['/', '/index.html', '/style.css', '/app.js', '/voice-fx.js', '/chat-media.js', '/live-cam.js', '/salon.js', '/watine.js', '/live-games.js', '/live-detect.js', '/heart-gesture.js', '/heart-vision.js', '/live-heart-ar.js', '/live-record.js', '/push-client.js', '/calls.js', '/live-fx.js', '/i18n.js', '/icons/icon.svg', '/icons/icon-192.png', '/manifest.webmanifest', '/install-prompt.js', '/icons/apple-touch-icon.png', '/socket.io/socket.io.js', '/lazy-features.js', '/boot-loader.js'];
+const NET_TIMEOUT_MS = 2800;
+
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  // skipWaiting tout de suite : un fichier manquant ou un réseau coupé ne doit jamais bloquer l'activation.
+  e.waitUntil((async () => {
+    const cache = await caches.open(CACHE);
+    await Promise.all(SHELL.map((url) => cache.add(url).catch(() => {})));
+    await self.skipWaiting();
+  })());
 });
 self.addEventListener('activate', (e) => {
   // Seuls les anciens caches sont supprimés : l'abonnement push n'est jamais touché par une mise à jour.
   e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
 });
+
+function isSocketIoAsset(pathname) {
+  return pathname === '/socket.io/socket.io.js';
+}
+function isShellPath(pathname) {
+  return SHELL.includes(pathname) || pathname === '/index.html';
+}
+function fetchWithTimeout(request, ms) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), ms);
+  return fetch(request, { signal: ctrl.signal }).finally(() => clearTimeout(timer));
+}
+async function putOk(request, res) {
+  if (!res || !res.ok) return;
+  const copy = res.clone();
+  const cache = await caches.open(CACHE);
+  await cache.put(request, copy);
+}
+async function matchShell(request) {
+  const hit = await caches.match(request);
+  if (hit) return hit;
+  const url = new URL(request.url);
+  if (url.pathname === '/' || url.pathname === '/index.html') return (await caches.match('/')) || (await caches.match('/index.html'));
+  return caches.match(url.pathname);
+}
+
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
-  if (url.pathname.startsWith('/api') || url.pathname.startsWith('/socket.io') || url.pathname.startsWith('/media')) return;
-  e.respondWith(
-    fetch(e.request)
-      .then((res) => {
-        if (res.ok && SHELL.includes(url.pathname)) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(e.request, copy)); }
+  if (url.pathname.startsWith('/api') || url.pathname.startsWith('/media')) return;
+  if (url.pathname.startsWith('/socket.io') && !isSocketIoAsset(url.pathname)) return;
+
+  const navigate = e.request.mode === 'navigate' || (e.request.headers.get('accept') || '').includes('text/html');
+
+  // Navigation : on tente le réseau un court instant ; si ça traîne ou coupe, on ouvre la coque en cache.
+  if (navigate) {
+    e.respondWith((async () => {
+      const cached = await matchShell(e.request);
+      try {
+        const res = await (cached ? fetchWithTimeout(e.request, NET_TIMEOUT_MS) : fetch(e.request));
+        if (res && res.ok) putOk('/', res.clone()).catch(() => {});
         return res;
-      })
-      .catch(() => caches.match(e.request).then((r) => r || caches.match('/')))
-  );
+      } catch {
+        return cached || caches.match('/') || Response.error();
+      }
+    })());
+    return;
+  }
+
+  // Coque (CSS / JS / icônes / socket.io.js) : cache d'abord, mise à jour en arrière-plan.
+  if (isShellPath(url.pathname) || isSocketIoAsset(url.pathname)) {
+    e.respondWith((async () => {
+      const cached = await matchShell(e.request);
+      const refresh = fetch(e.request).then((res) => { if (res && res.ok) putOk(e.request, res).catch(() => {}); return res; }).catch(() => null);
+      if (cached) { refresh; return cached; }
+      const res = await refresh;
+      return res || Response.error();
+    })());
+    return;
+  }
+
+  // Autres GET même origine : réseau avec repli cache, sans bloquer indéfiniment.
+  e.respondWith((async () => {
+    const cached = await caches.match(e.request);
+    try {
+      const res = await (cached ? fetchWithTimeout(e.request, NET_TIMEOUT_MS) : fetch(e.request));
+      if (res && res.ok) putOk(e.request, res).catch(() => {});
+      return res;
+    } catch {
+      return cached || Response.error();
+    }
+  })());
 });
 
 // ---------- notifications push ----------

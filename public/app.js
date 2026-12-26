@@ -72,12 +72,15 @@
     else if (body !== undefined) { payload = JSON.stringify(body); headers['Content-Type'] = 'application/json'; }
     let res;
     const slow = setTimeout(() => showBanner(t('waking')), 4000);
-    try { res = await fetch(url, { method, headers, body: payload }); }
+    const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+    const limit = raw ? 120000 : 25000;
+    const kill = ctrl ? setTimeout(() => ctrl.abort(), limit) : null;
+    try { res = await fetch(url, { method, headers, body: payload, signal: ctrl ? ctrl.signal : undefined }); }
     catch { throw Object.assign(new Error('network'), { code: 'network' }); }
-    finally { clearTimeout(slow); hideBanner(); }
+    finally { clearTimeout(slow); if (kill) clearTimeout(kill); hideBanner(); }
     const data = await res.json().catch(() => ({}));
     if (res.status === 401 && S.me) { logout(); }
-    if (!res.ok) throw Object.assign(new Error(data.error || 'server_error'), { code: data.error || 'server_error' });
+    if (!res.ok) throw Object.assign(new Error(data.error || 'server_error'), { code: data.error || 'server_error', status: res.status });
     return data;
   }
   function showBanner(text) { const b = $('#banner'); b.textContent = text; b.hidden = false; }
@@ -154,19 +157,30 @@
       $('#authError').textContent = errText(err.code);
     } finally { btn.disabled = false; }
   }
+  function hideBoot() { const b = $('#boot'); if (b) b.hidden = true; }
+  function showBoot(msg) {
+    const b = $('#boot'); if (!b) return;
+    b.hidden = false;
+    const s = b.querySelector('span'); if (s && msg) s.textContent = msg;
+  }
+  function saveCachedMe(u) { try { if (u) localStorage.setItem('wa_me', JSON.stringify(u)); } catch { /* */ } }
+  function readCachedMe() { try { return JSON.parse(localStorage.getItem('wa_me') || 'null'); } catch { return null; } }
   function logout() {
     localStorage.removeItem('wa_token');
+    localStorage.removeItem('wa_me');
     S.token = null; S.me = null; S.current = null;
     if (S.socket) { S.socket.disconnect(); S.socket = null; }
     $$('dialog[open]').forEach((d) => d.close());
     showAuth();
   }
-  function showAuth() { $('#main').hidden = true; $('#auth').hidden = false; setAuthMode(S.authMode); document.dispatchEvent(new CustomEvent('watine:logout')); }
+  function showAuth() { hideBoot(); $('#main').hidden = true; $('#auth').hidden = false; setAuthMode(S.authMode); document.dispatchEvent(new CustomEvent('watine:logout')); }
 
   // ---------- main ----------
   async function enter(user) {
     S.me = user;
+    saveCachedMe(user);
     if (user.lang && !localStorage.getItem('wa_lang')) { S.lang = user.lang; }
+    hideBoot();
     $('#auth').hidden = true;
     $('#main').hidden = false;
     document.dispatchEvent(new CustomEvent('watine:enter', { detail: user }));
@@ -174,7 +188,7 @@
     renderMe();
     applyLang();
     connectSocket();
-    await Promise.all([loadRooms(), loadBlocks()]);
+    try { await Promise.all([loadRooms(), loadBlocks()]); } catch { /* réseau faible : l'interface reste ouverte */ }
     const gen = S.rooms.find((r) => !r.isDm);
   }
   function renderMe() {
@@ -469,10 +483,19 @@
   // ---------- socket ----------
   function connectSocket() {
     if (S.socket) S.socket.disconnect();
-    const s = io({ auth: { token: S.token }, transports: ['websocket', 'polling'] });
+    const s = io({
+      auth: { token: S.token },
+      transports: ['websocket', 'polling'],
+      timeout: 25000,
+      reconnection: true,
+      reconnectionAttempts: Infinity,
+      reconnectionDelay: 800,
+      reconnectionDelayMax: 10000,
+      randomizationFactor: 0.4,
+    });
     S.socket = s;
     document.dispatchEvent(new CustomEvent('watine:socket', { detail: s }));
-    s.on('connect_error', (e) => { if (e.message === 'unauthorized' || e.message === 'banned') { toast(errText(e.message === 'banned' ? 'banned' : 'network')); logout(); } });
+    s.on('connect_error', (e) => { if (e.message === 'unauthorized' || e.message === 'banned') { toast(errText(e.message === 'banned' ? 'banned' : 'network')); logout(); } else if (S.me) showBanner(t('reconnecting')); });
     s.on('connect', () => { hideBanner(); if (S.current) openRoom(S.current); loadRooms().catch(() => {}); });
     s.on('presence:list', (ids) => { S.online = new Set(ids); renderList(); renderHeader(); loadUsers(); });
     s.on('presence', ({ userId, online }) => { online ? S.online.add(userId) : S.online.delete(userId); renderList(); renderHeader(); renderUsers(); if (online && S.me && userId !== S.me.id && !(S.users || []).some((u) => u.id === userId)) loadUsers(); });
@@ -516,7 +539,10 @@
       S.rooms.forEach((r) => { if (r.other && r.other.id === u.id) { r.other = { ...r.other, ...u }; r.name = u.pseudo; } });
       renderList(); renderMessages(false); renderHeader();
     });
-    s.on('disconnect', (reason) => { if (reason === 'io server disconnect' && S.me) { toast(errText('banned')); logout(); } });
+    s.on('disconnect', (reason) => {
+      if (reason === 'io server disconnect' && S.me) { toast(errText('banned')); logout(); return; }
+      if (S.me && reason !== 'io client disconnect') showBanner(t('reconnecting'));
+    });
   }
 
   // ---------- dialogs ----------
@@ -714,10 +740,38 @@
     applyTheme();
     bind();
     applyLang();
-    if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+    if ('serviceWorker' in navigator) {
+      const registerSW = () => navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }).catch(() => {});
+      // Après le premier affichage : le précache ne doit pas voler la bande passante du 2G.
+      const later = () => setTimeout(registerSW, 2500);
+      if (window.WatineShell) later();
+      else document.addEventListener('watine:ready', later, { once: true });
+    }
+    window.addEventListener('offline', () => { if (S.me) showBanner(t('offlineNow')); });
+    window.addEventListener('online', () => {
+      hideBanner();
+      if (S.me && S.token && (!S.socket || !S.socket.connected)) connectSocket();
+      else if (!S.me && S.token) resumeSession();
+    });
     if (!S.token) return showAuth();
-    try { const r = await api('GET', '/api/me'); await enter(r.user); }
-    catch (err) { if (err.code === 'network') { toast(errText('network')); } logout(); }
+    if (window.WatineShell) await resumeSession();
+    else document.addEventListener('watine:ready', () => { resumeSession(); }, { once: true });
+  }
+  async function resumeSession() {
+    const cached = readCachedMe();
+    if (cached && cached.id && !S.me) { try { await enter(cached); } catch { /* coque déjà affichée si possible */ } }
+    try {
+      const r = await api('GET', '/api/me');
+      saveCachedMe(r.user);
+      if (!S.me) await enter(r.user);
+      else { S.me = r.user; saveCachedMe(r.user); renderMe(); document.dispatchEvent(new CustomEvent('watine:me')); }
+    } catch (err) {
+      if (err.code === 'unauthorized' || err.code === 'banned' || err.status === 401 || err.status === 403) { logout(); return; }
+      if (S.me) { showBanner(t('offlineNow')); return; }
+      // Garde le jeton : une micro-coupure ne doit pas déconnecter. L'écran de chargement propose de réessayer.
+      showBoot(t('retryOpen'));
+      toast(errText('network'));
+    }
   }
   boot();
 })();

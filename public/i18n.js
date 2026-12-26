@@ -93,6 +93,9 @@ window.I18N = {
     err_server_error: 'حدث خطأ، حاول مرة أخرى.',
     err_network: 'تعذر الاتصال بالخادم.',
     waking: 'جارٍ تشغيل الخادم… قد يستغرق ذلك حتى دقيقة.',
+    offlineNow: 'الشبكة ضعيفة — واتين يبقى مفتوحًا ويعيد الاتصال.',
+    reconnecting: 'إعادة الاتصال…',
+    retryOpen: 'الشبكة بطيئة. أعد المحاولة بعد لحظات.',
   },
   fr: {
     appName: 'Watine · واتين',
@@ -187,5 +190,8 @@ window.I18N = {
     err_server_error: 'Une erreur est survenue, réessayez.',
     err_network: 'Impossible de joindre le serveur.',
     waking: 'Démarrage du serveur… cela peut prendre jusqu’à une minute.',
+    offlineNow: 'Réseau faible — Watine reste ouvert et se reconnecte.',
+    reconnecting: 'Reconnexion…',
+    retryOpen: 'Réseau lent. Réessayez dans un instant.',
   },
 };

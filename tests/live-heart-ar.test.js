@@ -91,7 +91,10 @@ describe('Cœur à la main — machine à états du geste (pure)', () => {
   it('front : bouton 💖 dans le salon, scripts chargés, MediaPipe chargé à la demande seulement', () => {
     const html = fs.readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
     for (const id of ['lrHeartAR', 'lrGames', 'lrDet', 'lrGift']) expect(html).toContain('id="' + id + '"');
-    expect(html).toContain('/heart-gesture.js'); expect(html).toContain('/live-heart-ar.js');
+    const lazy = fs.readFileSync(new URL('../public/lazy-features.js', import.meta.url), 'utf8');
+    expect(html).toContain('/boot-loader.js');
+    expect(fs.readFileSync(new URL('../public/boot-loader.js', import.meta.url), 'utf8')).toContain('/lazy-features.js');
+    expect(lazy).toContain('/heart-gesture.js'); expect(lazy).toContain('/live-heart-ar.js');
     expect(html).not.toContain('tasks-vision');
     const js = fs.readFileSync(new URL('../public/live-heart-ar.js', import.meta.url), 'utf8');
     expect(js).toMatch(/import\(VISION\)/);
@@ -255,9 +258,10 @@ describe('💖 instantané, MediaPipe en arrière-plan silencieux', () => {
     expect(js).toContain('✋ Main sur la poitrine → 💖 → Tendez vers l’écran'); expect(js).toContain('✋ ضع يدك على صدرك ← 💖 ← مدّها نحو الشاشة');
     expect(js).toContain("'💖'");
     const html = fs.readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
-    const ix = (f) => html.indexOf('/' + f + '.js'); expect(ix('heart-gesture')).toBeLessThan(ix('heart-vision')); expect(ix('heart-vision')).toBeLessThan(ix('live-heart-ar'));
+    const lazySrc = fs.readFileSync(new URL('../public/lazy-features.js', import.meta.url), 'utf8');
+    const ix = (f) => lazySrc.indexOf('/' + f + '.js'); expect(ix('heart-gesture')).toBeLessThan(ix('heart-vision')); expect(ix('heart-vision')).toBeLessThan(ix('live-heart-ar'));
     const sw = fs.readFileSync(new URL('../public/sw.js', import.meta.url), 'utf8');
-    expect(sw).toMatch(/watine-v(?:1[0-9]|2[0-2])/); for (const f of ['heart-gesture', 'heart-vision', 'live-heart-ar']) expect(sw).toContain('/' + f + '.js');
+    expect(sw).toMatch(/watine-v(?:1[0-9]|2[0-3])/); for (const f of ['heart-gesture', 'heart-vision', 'live-heart-ar']) expect(sw).toContain('/' + f + '.js');
   });
   it('CSP : WebAssembly + jsDelivr (script/worker) + Google Storage (modèle) + blob: autorisés pour MediaPipe', () => {
     const src = fs.readFileSync(new URL('../src/app.js', import.meta.url), 'utf8');

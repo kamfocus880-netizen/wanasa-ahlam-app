@@ -59,8 +59,11 @@ describe('front : garde-fous caméra', () => {
   });
   it('index.html charge live-cam.js avant salon.js, et le service worker le met en cache (version à jour)', () => {
     const html = fs.readFileSync(path.join(pub, 'index.html'), 'utf8');
-    expect(html.indexOf('/live-cam.js')).toBeGreaterThan(-1);
-    expect(html.indexOf('/live-cam.js')).toBeLessThan(html.indexOf('/salon.js'));
+    const lazy = fs.readFileSync(path.join(pub, 'lazy-features.js'), 'utf8');
+    expect(html).toContain('/boot-loader.js');
+    expect(fs.readFileSync(path.join(pub, 'boot-loader.js'), 'utf8')).toContain('/lazy-features.js');
+    expect(lazy.indexOf('/live-cam.js')).toBeGreaterThan(-1);
+    expect(lazy.indexOf('/live-cam.js')).toBeLessThan(lazy.indexOf('/salon.js'));
     const sw = fs.readFileSync(path.join(pub, 'sw.js'), 'utf8');
     expect(sw).toMatch(/live-cam\.js/); expect(sw).toMatch(/watine-v([8-9]|\d{2,})/);
   });

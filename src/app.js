@@ -12,12 +12,21 @@ const WL = require('./watine-logic');
 const ATT = require('./attachments');
 const { attachCalls } = require('./calls');
 const CL = require('./call-logic');
+const { gzipMiddleware } = require('./compress');
 
 function createApp({ pool, jwtSecret, log = console, publicDir = path.join(__dirname, '..', 'public'), rate = {}, maxUsers = 3, push: pushOpt = null, env = process.env, callOpts = {} }) {
   if (!jwtSecret || jwtSecret.length < 32) throw new Error('JWT_SECRET missing or too short');
   const app = express();
   const server = http.createServer(app);
-  const io = new Server(server, { maxHttpBufferSize: 96 * 1024, cors: { origin: false } });
+  // pingTimeout large : en 2G / forte latence (Railway sfo), un ping lent ne doit pas couper la session.
+  const io = new Server(server, {
+    maxHttpBufferSize: 96 * 1024,
+    cors: { origin: false },
+    pingInterval: 25000,
+    pingTimeout: 60000,
+    connectTimeout: 45000,
+    transports: ['websocket', 'polling'],
+  });
   const presence = new L.Presence();
   const msgLimiter = new L.RateLimiter({ max: 6, windowMs: 6000, ...(rate.msg || {}) });
   const msgMinuteLimiter = new L.RateLimiter({ max: 40, windowMs: 60000 });
@@ -34,7 +43,7 @@ function createApp({ pool, jwtSecret, log = console, publicDir = path.join(__dir
     "default-src 'self'",
     "img-src 'self' data: blob:",
     "media-src 'self' blob: mediastream:",
-    "style-src 'self'",
+    "style-src 'self' 'sha256-72f2h3T1bgZUB4dRv4SMKmsjFJq8BrhFEX8LsjOy/JM='",
     "script-src 'self' https://cdn.jsdelivr.net 'wasm-unsafe-eval'",
     "connect-src 'self' ws: wss: https://cdn.jsdelivr.net https://storage.googleapis.com https://odml.pa.googleapis.com data: blob:",
     "worker-src 'self' blob: https://cdn.jsdelivr.net",
@@ -53,6 +62,7 @@ function createApp({ pool, jwtSecret, log = console, publicDir = path.join(__dir
     res.setHeader('Content-Security-Policy', CSP);
     next();
   });
+  app.use(gzipMiddleware);
 
   // ---------- helpers ----------
   const sign = (u) => jwt.sign({ uid: Number(u.id) }, jwtSecret, { expiresIn: '30d' });
@@ -561,6 +571,8 @@ function createApp({ pool, jwtSecret, log = console, publicDir = path.join(__dir
     extensions: ['html'],
     setHeaders(res, p) {
       if (p.endsWith('sw.js') || p.endsWith('.html')) res.setHeader('Cache-Control', 'no-cache');
+      else if (/\.(?:js|css|webmanifest)$/i.test(p)) res.setHeader('Cache-Control', 'public, max-age=120, stale-while-revalidate=604800');
+      else if (/\.(?:png|svg|ico|jpe?g|webp|woff2?)$/i.test(p)) res.setHeader('Cache-Control', 'public, max-age=86400, stale-while-revalidate=604800');
       if (p.endsWith('.webmanifest')) res.setHeader('Content-Type', 'application/manifest+json');
     },
   }));
